@@ -21,6 +21,7 @@ const TYPE_META = {
   purchase_order: { label: 'Purchase Order', icon: ShoppingCart, tone: 'warning' },
   leave_request: { label: 'Leave Request', icon: CalendarClock, tone: 'info' },
   container: { label: 'Customs', icon: Ship, tone: 'warning' },
+  customs_clearance: { label: 'Customs Hold', icon: Ship, tone: 'danger' },
 };
 
 export default function ApprovalInboxDrawer({
@@ -74,7 +75,12 @@ export default function ApprovalInboxDrawer({
     }
   };
 
-  const filtered = filter === 'ALL' ? data.items : data.items.filter((i) => i.entity_type === filter);
+  const filtered =
+    filter === 'ALL'
+      ? data.items
+      : filter === 'container'
+      ? data.items.filter((i) => i.entity_type === 'container' || i.entity_type === 'customs_clearance')
+      : data.items.filter((i) => i.entity_type === filter);
 
   return (
     <Drawer

@@ -1540,6 +1540,48 @@ class ApiService {
     return Array.isArray(res) ? res : [];
   }
 
+  // ──────────────────── Customs Clearance (6-Stage SAP/Odoo Workflow) ────────────────────
+  async getCustomsClearances(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && v !== '' && v !== 'ALL') qs.set(k, String(v));
+    });
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return this._request('GET', `/customs-clearance${suffix}`);
+  }
+  async getCustomsSourceOptions() {
+    return this._request('GET', '/customs-clearance/source-options');
+  }
+  async getCustomsClearanceDetail(id) {
+    return this._request('GET', `/customs-clearance/${encodeURIComponent(id)}`);
+  }
+  async createCustomsClearance(payload) {
+    return this._requestWithDetail('POST', '/customs-clearance', payload);
+  }
+  async updateCustomsClearance(id, updates) {
+    return this._requestWithDetail('PATCH', `/customs-clearance/${encodeURIComponent(id)}`, updates);
+  }
+  async transitionCustomsStage(id, targetStage, note = '', overrideHold = false) {
+    return this._requestWithDetail('POST', `/customs-clearance/${encodeURIComponent(id)}/transition`, {
+      target_stage: targetStage,
+      note,
+      override_hold: overrideHold,
+    });
+  }
+  async toggleCustomsHold(id, payload) {
+    return this._requestWithDetail('POST', `/customs-clearance/${encodeURIComponent(id)}/hold`, payload);
+  }
+  async updateCustomsDocument(id, docId, payload) {
+    return this._requestWithDetail(
+      'PATCH',
+      `/customs-clearance/${encodeURIComponent(id)}/documents/${encodeURIComponent(docId)}`,
+      payload
+    );
+  }
+  async deleteCustomsClearance(id) {
+    return this._requestWithDetail('DELETE', `/customs-clearance/${encodeURIComponent(id)}`);
+  }
+
 }
 
 // Singleton instance

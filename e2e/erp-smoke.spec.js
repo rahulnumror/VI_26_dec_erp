@@ -39,10 +39,14 @@ test.describe('Enterprise ERP & Low-Code Platform E2E Smoke Suite', () => {
 
     await loginUI(page, 'admin@soilexlifescience.com', 'admin123');
 
-    // Clean Navbar: no theme picker, Change Password key icon present, Dev pill visible
-    await expect(page.getByTitle('Developer Tools & Low-Code Mode')).toBeVisible();
-    await expect(page.getByTitle('Change My Password')).toBeVisible();
+    // Clean Navbar: single unified Account Menu (no duplicate role labels, no theme picker)
     await expect(page.locator('header button[title^="Theme:"]')).toHaveCount(0);
+    await expect(page.locator('header select[aria-label="Switch Account"]')).toHaveCount(0);
+    await page.locator('header button[aria-label^="Account menu"]').click();
+    await expect(page.getByLabel('Toggle Developer Mode')).toBeVisible();
+    await expect(page.getByTitle('Change My Password')).toBeVisible();
+    await expect(page.getByTitle('Sign Out')).toBeVisible();
+    await page.keyboard.press('Escape');
 
     // Open Settings Studio -> verify unified 7-color themes & zero duplicate No-Code Studio tab
     await page.getByRole('button', { name: 'Settings Studio' }).click();
@@ -76,9 +80,10 @@ test.describe('Enterprise ERP & Low-Code Platform E2E Smoke Suite', () => {
       // Developer lands directly on Low-Code App Builder
       await expect(page.getByRole('main').getByRole('heading', { name: 'Low-Code App Builder' })).toBeVisible();
 
-      // Open Dev menu and toggle Developer Mode ON -> Docs & SOPs appears in Sidebar
-      await page.getByTitle('Developer Tools & Low-Code Mode').click();
+      // Open unified Account Menu and toggle Developer Mode ON -> Docs & SOPs appears in Sidebar
+      await page.locator('header button[aria-label^="Account menu"]').click();
       await page.getByLabel('Toggle Developer Mode').click();
+      await page.keyboard.press('Escape');
       await expect(page.locator('aside').getByRole('button', { name: /Docs & SOPs/i })).toBeVisible();
 
       // Verify Low-Code Guide loads inside Docs Center
@@ -192,7 +197,9 @@ test.describe('Enterprise ERP & Low-Code Platform E2E Smoke Suite', () => {
 
     await loginUI(page, 'hoan.vu@soilexlifescience.com', 'emp123');
 
-    await expect(page.getByTitle('Developer Tools & Low-Code Mode')).toHaveCount(0);
+    await page.locator('header button[aria-label^="Account menu"]').click();
+    await expect(page.getByLabel('Toggle Developer Mode')).toHaveCount(0);
+    await page.keyboard.press('Escape');
     await expect(page.locator('aside').getByRole('button', { name: /Low-Code Builder/i })).toHaveCount(0);
     await expect(page.locator('aside').getByRole('button', { name: /Docs & SOPs/i })).toHaveCount(0);
 

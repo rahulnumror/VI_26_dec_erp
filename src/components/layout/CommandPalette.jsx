@@ -32,6 +32,7 @@ const QUICK_NAV = [
   { id: 'nav_accounts', type: 'Navigate', title: 'Accounts & Payments', subtitle: 'Payment vouchers & bank settlements', tab: 'accounts', icon: CreditCard },
   { id: 'nav_inventory', type: 'Navigate', title: 'Warehouse & Inventory', subtitle: 'Live stock balances & movements', tab: 'inventory', icon: Warehouse },
   { id: 'nav_ops', type: 'Navigate', title: 'Operations & Loading', subtitle: 'Executions, Loading Slips & Claims', tab: 'operations', icon: Truck },
+  { id: 'nav_customs', type: 'Navigate', title: 'Customs Clearance', subtitle: 'Arrival, Customs, Quality, Routing, Resolution & Closed', tab: 'customs_clearance', icon: FileText },
   { id: 'nav_products', type: 'Navigate', title: 'Product Catalog', subtitle: 'Commodities, SKUs & specs', tab: 'products', icon: Package },
   { id: 'nav_hr', type: 'Navigate', title: 'HR & Employees', subtitle: 'Directory, attendance & payroll', tab: 'employees', icon: Users },
   { id: 'nav_portal', type: 'Navigate', title: 'Employee Self-Service Portal', subtitle: 'Leaves, attendance & payslips', tab: 'employee_portal', icon: UserCheck },

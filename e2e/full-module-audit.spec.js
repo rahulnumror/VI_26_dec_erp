@@ -17,6 +17,10 @@ async function loginAs(page, email, password) {
 }
 
 async function logout(page) {
+  const acctBtn = page.locator('header button[aria-label^="Account menu"]').first();
+  if ((await acctBtn.count()) > 0 && (await acctBtn.isVisible())) {
+    await acctBtn.click();
+  }
   const logoutBtn = page.getByTitle(/Sign Out|Logout/i).first();
   if ((await logoutBtn.count()) > 0 && (await logoutBtn.isVisible())) {
     await logoutBtn.click();
@@ -460,13 +464,14 @@ test('Exhaustive module-by-module Chromium audit (Admin + Dev + Employee)', asyn
   }
 
   // Dev Mode -> Low-Code Builder ALL 6 tabs + Core Rules subtabs
-  await page.getByTitle('Developer Tools & Low-Code Mode').click();
+  await page.locator('header button[aria-label^="Account menu"]').click();
   await page.waitForTimeout(200);
   const devToggle = page.getByLabel('Toggle Developer Mode');
   if ((await devToggle.count()) > 0) {
     const pressed = await devToggle.getAttribute('aria-pressed');
     if (pressed !== 'true') await devToggle.click();
   }
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(250);
   await page.locator('aside').getByRole('button', { name: /Low-Code Builder/i }).first().click();
   for (const t of ['Preview & Publish', 'Form & Fields Builder', 'Workflow Designer', 'Buttons & Logic', 'Core Rules & Taxes', 'Revisions & Export']) {

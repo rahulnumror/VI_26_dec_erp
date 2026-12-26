@@ -32,6 +32,7 @@ import FinanceView from '../finance/FinanceView';
 import AssetManagement from '../assets/AssetManagement';
 import WarehouseInventory from '../inventory/WarehouseInventory';
 import OrderExecutionView from '../operations/OrderExecutionView';
+import CustomsClearanceView from '../customs/CustomsClearanceView';
 import ProformaInvoiceView from '../trade/ProformaInvoiceView';
 import TransactionsView from '../transactions/TransactionsView';
 import AccountsView from '../accounts/AccountsView';
@@ -47,6 +48,15 @@ export default function AppShell() {
   const { branding, isModuleEnabled, getMenuLabel } = useBusinessConfig();
   const [activeTab, setActiveTab] = useState(() => getDefaultLandingTab(user));
   const [activeSubTab, setActiveSubTab] = useState(null);
+  const inferLensFromRole = (role) => {
+    const r = String(role || '').toUpperCase();
+    if (r === 'SALES') return 'SALES';
+    if (r === 'PURCHASE' || r === 'IMPORT_PURCHASE') return 'PROCUREMENT';
+    if (r === 'ACCOUNTANT' || r === 'CFO' || r === 'ACCOUNT_PAYMENT' || r === 'ACCOUNT_EXPENSE') return 'FINANCE';
+    if (r === 'WAREHOUSE_MANAGER' || r === 'OPERATIONS') return 'WAREHOUSE';
+    return 'EXECUTIVE';
+  };
+  const [dashboardLens, setDashboardLens] = useState(() => inferLensFromRole(normalizedRole));
   const [historyState, setHistoryState] = useState(() => ({
     items: [{ tab: getDefaultLandingTab(user), subTab: null }],
     index: 0,
@@ -163,6 +173,7 @@ export default function AppShell() {
   }, [isSidebarCollapsed]);
 
   useEffect(() => {
+    setDashboardLens(inferLensFromRole(normalizedRole));
     if (user && !canAccessTab(activeTab)) {
       setActiveTab(getDefaultLandingTab(user));
       setActiveSubTab(null);
@@ -236,54 +247,70 @@ export default function AppShell() {
     return () => window.removeEventListener('keydown', onAltArrow);
   }, []);
 
+  const formatSubTabLabel = (subTab) => {
+    if (!subTab) return '';
+    return String(subTab)
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase())
+      .replace(/\b(Pi|Po|Qc|Bl|Awb|Hr|Bi|Wh|Gl|Ar|Ap|Grn|F&F|Sop|Iam|Erp)\b/gi, (m) => m.toUpperCase());
+  };
+
   const getModuleTitle = (tab) => {
     if (String(tab || '').startsWith('custom_app:')) {
       const ekey = String(tab).slice('custom_app:'.length);
       const hit = publishedApps.find((a) => a.entity_key === ekey);
-      return (hit?.label || ekey.replace(/_/g, ' ')).toUpperCase();
+      return hit?.label || formatSubTabLabel(ekey);
     }
     const custom = branding?.menu_labels?.[tab];
-    if (custom && String(custom).trim()) return String(custom).trim().toUpperCase();
+    if (custom && String(custom).trim()) return String(custom).trim();
+    const lensTitles = {
+      EXECUTIVE: 'Executive Overview',
+      SALES: 'Sales Overview',
+      PROCUREMENT: 'Procurement Overview',
+      FINANCE: 'Finance Overview',
+      WAREHOUSE: 'Warehouse Overview',
+    };
     switch (tab) {
-      case 'employee_portal': return 'EMPLOYEE SELF SERVICE & DAILY HOURS PORTAL';
-      case 'main': return 'EXPORT ADMIN DASHBOARD';
-      case 'import_dashboard': return 'IMPORT ENTERPRISE DASHBOARD';
+      case 'employee_portal': return 'Self-Service Portal';
+      case 'main': return lensTitles[dashboardLens] || 'Executive Overview';
+      case 'import_dashboard': return 'Import Dashboard';
       case 'hr_dashboard':
-      case 'hr_dashboard_tab': return 'HR & WORKFORCE DASHBOARD';
-      case 'employees': return `${branding?.company_short_name || 'ERP'} EMPLOYEE DIRECTORY`;
-      case 'export': return 'GLOBAL EXPORT OPERATIONS';
-      case 'procurement': return 'PROCUREMENT & PURCHASE ORDERS';
+      case 'hr_dashboard_tab': return 'HR Dashboard';
+      case 'employees': return 'Employee Directory';
+      case 'export': return 'Export Ops';
+      case 'procurement': return 'Procurement';
       case 'finance':
-      case 'sales_orders': return 'FINANCE & GENERAL LEDGER';
-      case 'import': return 'RAW PROCUREMENT & SOURCING';
-      case 'transactions': return 'TRANSACTIONS & FINANCIAL LEDGER';
-      case 'accounts': return 'ACCOUNTS & PAYMENTS PIPELINE';
-      case 'proforma_invoice': return 'PROFORMA INVOICES & EXPORT ORDERS';
-      case 'attendance': return 'ATTENDANCE & LEAVE MASTER';
-      case 'payroll': return 'PAYROLL & SALARY SLIPS';
-      case 'assets': return 'ENTERPRISE ASSET MANAGEMENT';
-      case 'inventory': return 'MULTI-HUB WAREHOUSE & COMMODITY INVENTORY';
-      case 'operations': return 'OPERATIONS & ORDER EXECUTION';
-      case 'buyers': return 'GLOBAL BUYERS & CONSIGNEES';
-      case 'suppliers': return 'CERTIFIED FARMS & SUPPLIERS';
-      case 'brokers': return 'TRADE BROKERS NETWORK';
-      case 'products': return 'SPICES & AGRO PRODUCT CATALOG';
-      case 'masters': return 'SYSTEM MASTERS & BIO-HUBS';
-      case 'reports': return 'BUSINESS INTELLIGENCE & REPORTS';
-      case 'visits': return 'CLIENT VISITS & TRADE AUDITS';
-      case 'driver_entry': return 'FLEET & DRIVER HAULAGE ENTRIES';
-      case 'todo': return 'TODO & OPERATIONS BOARD';
-      case 'next_7_days': return 'NEXT 7 DAYS SCHEDULE';
-      case 'calendar': return 'REAL-TIME SCIENTIFIC CALENDAR';
-      case 'my_day': return 'MY DAILY AGENDA';
-      case 'workspace': return 'ENTERPRISE WORKSPACE';
-      case 'user_mgmt': return 'USER MANAGEMENT — ROLES & PERMISSIONS';
-      case 'settings_studio': return 'BUSINESS SETTINGS & BRANDING STUDIO';
-      case 'builder': return 'LOW-CODE APP BUILDER';
-      case 'docs': return 'DOCS & SOP';
-      case 'recruitment': return 'TALENT ACQUISITION & RECRUITMENT';
-      case 'performance': return 'PERFORMANCE & APPRAISALS';
-      default: return branding?.company_name || 'ERP WORKSPACE';
+      case 'sales_orders': return 'Finance & GL';
+      case 'import': return 'Import Ops';
+      case 'transactions': return 'Transactions';
+      case 'accounts': return 'Accounts';
+      case 'proforma_invoice': return 'Proforma Invoices';
+      case 'attendance': return 'Attendance & Leave';
+      case 'payroll': return 'Payroll';
+      case 'assets': return 'Assets';
+      case 'inventory': return 'Inventory';
+      case 'operations': return 'Operations';
+      case 'customs_clearance': return 'Customs Clearance';
+      case 'buyers': return 'Buyers & Consignees';
+      case 'suppliers': return 'Suppliers';
+      case 'brokers': return 'Trade Brokers';
+      case 'products': return 'Product Catalog';
+      case 'masters': return 'System Masters';
+      case 'reports': return 'Reports & BI';
+      case 'visits': return 'Client Visits';
+      case 'driver_entry': return 'Fleet & Haulage';
+      case 'todo': return 'Tasks & Board';
+      case 'next_7_days': return 'Next 7 Days';
+      case 'calendar': return 'Calendar';
+      case 'my_day': return 'My Day';
+      case 'workspace': return 'Workspace';
+      case 'user_mgmt': return 'User Management';
+      case 'settings_studio': return 'Settings Studio';
+      case 'builder': return 'Low-Code Builder';
+      case 'docs': return 'Docs & SOP';
+      case 'recruitment': return 'Recruitment';
+      case 'performance': return 'Performance';
+      default: return branding?.company_name || 'Workspace';
     }
   };
 
@@ -347,6 +374,7 @@ export default function AppShell() {
         proforma_invoice: 'proforma_invoice',
         procurement: 'procurement',
         operations: 'operations',
+        customs_clearance: 'customs_clearance',
         inventory: 'inventory',
         finance: 'finance',
         sales_orders: 'finance',
@@ -406,7 +434,7 @@ export default function AppShell() {
       case 'calendar':
         return <RealtimeCalendar />;
       case 'main':
-        return <MainDashboard onNavigate={handleSelectTab} />;
+        return <MainDashboard onNavigate={handleSelectTab} onLensChange={setDashboardLens} />;
       case 'import_dashboard':
         return <ImportDashboard onNavigate={handleSelectTab} />;
       case 'hr_dashboard':
@@ -447,6 +475,8 @@ export default function AppShell() {
         return <WarehouseInventory initialTab={activeSubTab} />;
       case 'operations':
         return <OrderExecutionView initialTab={activeSubTab} />;
+      case 'customs_clearance':
+        return <CustomsClearanceView initialOpenId={activeSubTab} />;
       case 'todo':
       case 'next_7_days':
       case 'workspace':
@@ -504,10 +534,9 @@ export default function AppShell() {
         <Navbar 
           activeTab={activeTab}
           currentModule={getModuleTitle(activeTab)}
+          subLabel={formatSubTabLabel(activeSubTab)}
           onSelectModule={handleSelectTab}
           onOpenSearch={() => setIsPaletteOpen(true)}
-          isSidebarCollapsed={isSidebarCollapsed}
-          onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
           canDev={canDev}
           devMode={effectiveDevMode}
           onToggleDevMode={handleToggleDevMode}

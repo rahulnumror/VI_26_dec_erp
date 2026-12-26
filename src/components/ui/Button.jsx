@@ -3,9 +3,9 @@ import { Loader2 } from 'lucide-react';
 
 const SIZES = {
   xs: 'px-2 py-1 text-[11px] gap-1',
-  sm: 'px-3 py-1.5 text-xs gap-1.5',
-  md: 'px-3.5 py-2 text-xs gap-1.5',
-  lg: 'px-4 py-2.5 text-sm gap-2',
+  sm: 'px-3 py-1.5 text-[12px] gap-1.5',
+  md: 'px-3.5 py-2 text-[13px] gap-1.5',
+  lg: 'px-4 py-2.5 text-[14px] gap-2',
 };
 
 export function Button({

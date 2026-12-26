@@ -44,6 +44,7 @@ PREFIX_MODULE_FLAGS: Tuple[Tuple[str, str], ...] = (
     ("/api/v1/proforma-invoices", "proforma_invoice"),
     ("/api/v1/procurement", "procurement"),
     ("/api/v1/operations", "operations"),
+    ("/api/v1/customs-clearance", "customs_clearance"),
     ("/api/v1/inventory", "inventory"),
     ("/api/v1/finance", "finance"),
     ("/api/v1/transactions", "transactions"),

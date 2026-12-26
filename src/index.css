@@ -34,20 +34,30 @@
   --erp-row-hover: #f8fafc;
   --erp-topbar-h: 56px;
 
+  /* Unified Typography System (Single Font: Inter + 6-Step Scale) */
+  --erp-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --erp-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  --erp-text-kpi: 24px;
+  --erp-text-title: 20px;
+  --erp-text-heading: 14px;
+  --erp-text-body: 13px;
+  --erp-text-sm: 12px;
+  --erp-text-xs: 11px;
+
   /* Density: cozy default */
-  --erp-cell-px: 14px;
+  --erp-cell-px: 12px;
   --erp-cell-py: 10px;
   --erp-card-pad: 20px;
   --erp-section-gap: 20px;
-  --erp-font-table: 13px;
+  --erp-font-table: 12px;
 }
 
 [data-density='compact'] {
-  --erp-cell-px: 10px;
+  --erp-cell-px: 8px;
   --erp-cell-py: 5px;
   --erp-card-pad: 12px;
   --erp-section-gap: 12px;
-  --erp-font-table: 11.5px;
+  --erp-font-table: 12px;
 }
 
 /* Make Compact / Cozy toggle visibly affect ALL tables, cards & dashboard spacing */
@@ -66,8 +76,8 @@
 }
 [data-density='compact'] main table:not(.print-document table) th,
 [data-density='compact'] main table:not(.print-document table) td {
-  padding: 5px 10px !important;
-  font-size: 11.5px !important;
+  padding: 5px 8px !important;
+  font-size: 12px !important;
 }
 
 :root,
@@ -265,6 +275,10 @@
 }
 
 @layer base {
+  html {
+    font-size: 16px;
+  }
+
   html, body {
     width: 100%;
     max-width: 100%;
@@ -281,8 +295,14 @@
       radial-gradient(ellipse 55% 40% at 50% 105%, color-mix(in srgb, var(--erp-primary) 7%, transparent), transparent 65%);
     background-attachment: fixed;
     color: var(--erp-text);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-family: var(--erp-font-sans);
     transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  body {
+    font-size: var(--erp-text-body);
+    line-height: 1.5;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   }
 
   [data-theme='obsidian'] body {
@@ -301,8 +321,16 @@
   }
 
   h1, h2, h3, h4 {
-    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-family: var(--erp-font-sans);
     letter-spacing: -0.015em;
+  }
+
+  h1 {
+    letter-spacing: -0.02em;
+  }
+
+  code, pre, kbd, .font-mono {
+    font-family: var(--erp-font-mono);
   }
 
   *:focus-visible {
@@ -416,15 +444,20 @@
     border-bottom: 1px solid var(--erp-border);
   }
   main table:not(.print-document table) thead th {
-    font-size: 10.5px;
+    font-size: var(--erp-text-xs);
     font-weight: 600;
-    letter-spacing: 0.045em;
+    letter-spacing: 0.04em;
     color: var(--erp-text-muted);
     white-space: nowrap;
+    padding-left: var(--erp-cell-px);
+    padding-right: var(--erp-cell-px);
   }
   main table:not(.print-document table) tbody td {
+    font-size: var(--erp-font-table);
     font-variant-numeric: tabular-nums;
     border-color: var(--erp-border);
+    padding-left: var(--erp-cell-px);
+    padding-right: var(--erp-cell-px);
   }
   main table:not(.print-document table) tbody tr:hover {
     background-color: var(--erp-row-hover);
@@ -447,8 +480,62 @@
 
   /* Calm modern page titles across every section */
   main h1 {
-    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    font-family: var(--erp-font-sans);
     letter-spacing: -0.02em;
+  }
+}
+
+/* ── Global Typography Sync Scale (Print & Stamp Safe) ─────────────────────
+   Snaps legacy arbitrary pixel classes (9px..15px, 22px) onto the exact
+   6-step Inter scale: 11px · 12px · 13px · 14px · 20px · 24px.
+   Explicitly excludes .print-document so PDFs & circular seals stay intact. */
+@media screen {
+  body .text-\[9px\]:not(.print-document):not(.print-document *),
+  body .text-\[9\.5px\]:not(.print-document):not(.print-document *),
+  body .text-\[10px\]:not(.print-document):not(.print-document *),
+  body .text-\[10\.5px\]:not(.print-document):not(.print-document *) {
+    font-size: var(--erp-text-xs);
+    line-height: 1.35;
+  }
+
+  body .text-\[11px\]:not(.print-document):not(.print-document *),
+  body .text-\[11\.5px\]:not(.print-document):not(.print-document *),
+  body .text-\[12px\]:not(.print-document):not(.print-document *) {
+    font-size: var(--erp-text-sm);
+    line-height: 1.45;
+  }
+
+  body .text-\[12\.5px\]:not(.print-document):not(.print-document *),
+  body .text-\[13px\]:not(.print-document):not(.print-document *),
+  body .text-\[13\.5px\]:not(.print-document):not(.print-document *) {
+    font-size: var(--erp-text-body);
+    line-height: 1.45;
+  }
+
+  body .text-\[14px\]:not(.print-document):not(.print-document *),
+  body .text-\[15px\]:not(.print-document):not(.print-document *) {
+    font-size: var(--erp-text-heading);
+    line-height: 1.4;
+  }
+
+  body .text-\[22px\]:not(.print-document):not(.print-document *) {
+    font-size: var(--erp-text-kpi);
+    line-height: 1.15;
+  }
+
+  /* Keep table header labels & status pills crisp at 11px even inside legacy modules */
+  main table:not(.print-document table) thead th .text-\[10px\],
+  main table:not(.print-document table) thead th .text-\[11px\],
+  body .rounded-full.text-\[10px\]:not(.print-document *),
+  body .rounded-full.text-\[11px\]:not(.print-document *) {
+    font-size: var(--erp-text-xs);
+    line-height: 1.3;
+  }
+
+  /* Keep keyboard shortcut hints crisp at 11px */
+  kbd:not(.print-document *) {
+    font-size: var(--erp-text-xs);
+    line-height: 1.25;
   }
 }
 
@@ -658,13 +745,18 @@ aside nav [data-group-collapsed='true'] > :not([data-group-header='true']) {
 
 aside nav button span.uppercase {
   text-transform: capitalize !important;
-  letter-spacing: 0.01em !important;
-  font-size: 12px !important;
+  letter-spacing: 0 !important;
+  font-size: var(--erp-text-body) !important;
 }
 
 aside nav div.border-l-2 button span.truncate {
   text-transform: capitalize !important;
-  font-size: 11.5px !important;
+  font-size: var(--erp-text-sm) !important;
+}
+
+aside [data-group-header='true'] span {
+  font-size: var(--erp-text-xs) !important;
+  letter-spacing: 0.03em !important;
 }
 
 aside nav button > div > svg:first-child {

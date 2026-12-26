@@ -42,7 +42,7 @@ export function KpiCard({
 
       <div className="flex items-center justify-between gap-2">
         <span
-          className="text-[10.5px] font-bold tracking-[0.06em] uppercase truncate"
+          className="text-[11px] font-semibold tracking-[0.04em] uppercase truncate"
           style={{ color: 'var(--erp-text-muted)' }}
         >
           {label}
@@ -63,7 +63,7 @@ export function KpiCard({
 
       <div className="flex items-baseline justify-between gap-2">
         <span
-          className="text-[22px] leading-none font-display font-bold tabular-nums tracking-tight truncate"
+          className="text-[24px] leading-tight font-bold tabular-nums tracking-[-0.025em] truncate"
           style={{ color: 'var(--erp-text)' }}
         >
           {value}
@@ -74,7 +74,7 @@ export function KpiCard({
               backgroundColor: deltaPositive ? 'var(--erp-success-soft)' : 'var(--erp-danger-soft)',
               color: deltaPositive ? 'var(--erp-success-text)' : 'var(--erp-danger-text)',
             }}
-            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums shrink-0"
+            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[11px] font-semibold tabular-nums shrink-0"
           >
             {deltaPositive ? <TrendingUp className="w-2.5 h-2.5" /> : <TrendingDown className="w-2.5 h-2.5" />}
             {delta}
@@ -83,7 +83,7 @@ export function KpiCard({
       </div>
 
       {subtext && (
-        <span className="text-[11px] truncate" style={{ color: 'var(--erp-text-muted)' }}>
+        <span className="text-[12px] truncate" style={{ color: 'var(--erp-text-muted)' }}>
           {subtext}
         </span>
       )}

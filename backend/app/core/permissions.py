@@ -551,6 +551,17 @@ PERMISSION_MODULES: List[Dict[str, Any]] = [
             {"code": "ONBOARDING_CHECKLIST_ACCESS", "label": "First-Run Setup Checklist & Contextual Hints", "action": "ACCESS"},
         ],
     },
+    {
+        "module": "CUSTOMS_CLEARANCE",
+        "label": "Customs Clearance (SAP / Odoo 6-Stage Flow)",
+        "permissions": [
+            {"code": "CUSTOMS_CLEARANCE_ACCESS", "label": "View Customs Clearance Pipeline & Dossiers", "action": "ACCESS"},
+            {"code": "CUSTOMS_CLEARANCE_CREATE", "label": "Create Customs Clearance Dossiers", "action": "CREATE"},
+            {"code": "CUSTOMS_CLEARANCE_EDIT", "label": "Update Stage Data, Duties, QC, Routing & Holds", "action": "EDIT"},
+            {"code": "CUSTOMS_CLEARANCE_APPROVE", "label": "Approve Exceptions & Reopen Closed Clearances", "action": "APPROVE"},
+            {"code": "CUSTOMS_CLEARANCE_DELETE", "label": "Delete Draft/Open Customs Clearances", "action": "DELETE"},
+        ],
+    },
 ]
 
 ALL_PERMISSION_CODES: List[str] = [
@@ -703,6 +714,7 @@ def _infer_canonical_module(catalog_module: str, code: str) -> str:
         "HR MANAGEMENT & PAYROLL": "HR MANAGEMENT",
         "TASK MANAGEMENT & WORKSPACE": "TASK MANAGEMENT",
         "WORKSPACE_VIEWS": "WORKSPACE UX",
+        "CUSTOMS_CLEARANCE": "CUSTOMS CLEARANCE",
         "MASTERS, ASSETS & ENTITIES": "MASTERS",
     }
     return mapping.get(catalog_module, "MASTERS")
@@ -1253,6 +1265,24 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
         "is_system": True,
         "permissions": [
             "ONBOARDING_CHECKLIST_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 26,
+        "role_key": "CUSTOMS_OFFICER",
+        "title": "CUSTOMS OFFICER",
+        "department": "Import & Customs",
+        "description": "Manages the 6-stage Customs Clearance workflow (Arrival, Customs, Quality, Routing, Resolution, Closed), compliance documents, duties, holds, and demurrage SLAs.",
+        "is_system": True,
+        "permissions": [
+            "CUSTOMS_CLEARANCE_ACCESS",
+            "CUSTOMS_CLEARANCE_CREATE",
+            "CUSTOMS_CLEARANCE_EDIT",
+            "CUSTOMS_CLEARANCE_APPROVE",
+            "PORTMASTERS_ACCESS",
+            "REPORTS_ACCESS",
             "USERUPDATEPROFILES_ACCESS",
             "USERUPDATEPROFILES_EDIT",
         ],

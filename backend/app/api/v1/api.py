@@ -33,6 +33,7 @@ from .endpoints import (
     enterprise,
     builder,
     workspace_ux,
+    customs_clearance,
 )
 
 api_router = APIRouter()
@@ -55,6 +56,7 @@ api_router.include_router(platform.router, dependencies=_auth_deps)
 api_router.include_router(enterprise.router, dependencies=_auth_deps)
 api_router.include_router(builder.router, dependencies=_auth_deps)
 api_router.include_router(workspace_ux.router, dependencies=_auth_deps)
+api_router.include_router(customs_clearance.router, dependencies=_auth_deps)
 
 api_router.include_router(dashboard.router, dependencies=_auth_deps)
 api_router.include_router(products.router, dependencies=_auth_deps)

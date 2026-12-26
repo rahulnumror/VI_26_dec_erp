@@ -95,10 +95,10 @@ function SoliexBrandLogo({ isCollapsed }) {
       </div>
       {!isCollapsed && (
         <div className="flex flex-col text-left leading-tight min-w-0">
-          <span className="text-[13px] font-display font-extrabold tracking-tight truncate" style={{ color: 'var(--erp-primary)' }}>
+          <span className="text-[14px] font-bold tracking-[-0.01em] truncate" style={{ color: 'var(--erp-primary)' }}>
             {brandName}
           </span>
-          <span className="text-[9px] font-bold uppercase tracking-[0.14em] truncate mt-0.5" style={{ color: 'var(--erp-text-muted)' }}>
+          <span className="text-[11px] font-medium truncate mt-0.5" style={{ color: 'var(--erp-text-muted)' }}>
             {tagline}
           </span>
         </div>
@@ -148,6 +148,7 @@ export default function Sidebar({
       transactions: 'Transactions',
       inventory: 'Inventory',
       operations: 'Operations',
+      customs_clearance: 'Customs Clearance',
       export: 'Export Hub',
       proforma_invoice: 'Proforma Inv',
       buyers: 'Buyers',
@@ -315,6 +316,7 @@ export default function Sidebar({
       ],
     },
     'SETTINGS STUDIO': { title: 'Settings & Branding Studio', group: 'Config', desc: 'Company name, logo, colors, theme, currencies, PDF layout & module flags.', links: [{ label: 'Open Settings', tab: 'settings_studio' }] },
+    'CUSTOMS CLEARANCE': { title: 'Customs Clearance', group: 'Transactions', desc: '6-stage trade flow: Arrival, Customs, Quality, Routing, Resolution & Closed.', links: [{ label: 'Open Pipeline', tab: 'customs_clearance' }] },
     'LOW-CODE STUDIO': { title: 'Low-Code App Builder', group: 'Dev', desc: 'Build custom forms, fields, workflows, buttons & published sidebar apps.', links: [{ label: 'Open Builder', tab: 'builder' }] },
     'DOCS & SOP': { title: 'Docs & SOP Center', group: 'Dev', desc: 'Role guides, step-by-step SOPs, workflows & Enhancement Plans.', links: [{ label: 'Open Docs', tab: 'docs' }] },
   };
@@ -1053,6 +1055,22 @@ export default function Sidebar({
                       </div>
                     )}
                   </div>
+                )}
+
+                {/* CUSTOMS CLEARANCE (SAP GTS / Odoo 6-Stage Flow) */}
+                {isModuleEnabled('customs_clearance') && isAllowed(['CUSTOMS_CLEARANCE_ACCESS']) && (
+                  <button
+                    type="button"
+                    onClick={() => handleItemClick('customs_clearance')}
+                    title={isCollapsed ? 'CUSTOMS CLEARANCE' : undefined}
+                    aria-current={activeTab === 'customs_clearance' ? 'page' : undefined}
+                    className={navItemClass(activeTab === 'customs_clearance')}
+                  >
+                    <div className="flex items-center space-x-3 min-w-0">
+                      <Ship className={iconClass(activeTab === 'customs_clearance')} />
+                      {!isCollapsed && <span className="truncate tracking-wide text-[12px]">Customs Clearance</span>}
+                    </div>
+                  </button>
                 )}
 
                 {/* TRANSACTIONS [1] > */}

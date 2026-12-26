@@ -50,7 +50,7 @@ function computeDateRange(preset, customStart, customEnd) {
   return { start: null, end: null };
 }
 
-export default function MainDashboard({ onNavigate }) {
+export default function MainDashboard({ onNavigate, onLensChange }) {
   const { branding, isModuleEnabled, formatDate } = useBusinessConfig();
   const { currencies, displayCurrency, convert, formatInDisplay } = useCurrency();
   const { hasPermission, normalizedRole } = useAuth();
@@ -61,14 +61,14 @@ export default function MainDashboard({ onNavigate }) {
   const canRoleWorkspace = hasPermission('ROLE_WORKSPACE_ACCESS');
   const canOnboarding = hasPermission('ONBOARDING_CHECKLIST_ACCESS');
 
-  const defaultLens = () => {
+  const defaultLens = useCallback(() => {
     const r = String(normalizedRole || '').toUpperCase();
     if (r === 'SALES') return 'SALES';
     if (r === 'PURCHASE' || r === 'IMPORT_PURCHASE') return 'PROCUREMENT';
     if (r === 'ACCOUNTANT' || r === 'CFO' || r === 'ACCOUNT_PAYMENT' || r === 'ACCOUNT_EXPENSE') return 'FINANCE';
     if (r === 'WAREHOUSE_MANAGER' || r === 'OPERATIONS') return 'WAREHOUSE';
     return 'EXECUTIVE';
-  };
+  }, [normalizedRole]);
 
   const [dashData, setDashData] = useState(null);
   const [chartData, setChartData] = useState(null);
@@ -88,12 +88,19 @@ export default function MainDashboard({ onNavigate }) {
 
   const applyLens = (lensId) => {
     setWorkspaceLens(lensId);
+    onLensChange?.(lensId);
     const meta = WORKSPACE_LENSES.find((l) => l.id === lensId);
     if (meta) {
       setSelectedModule(meta.moduleTab);
       setLedgerFilter(meta.ledger);
     }
   };
+
+  useEffect(() => {
+    const next = defaultLens();
+    setWorkspaceLens(next);
+    onLensChange?.(next);
+  }, [defaultLens, onLensChange]);
 
   const loadDashboard = useCallback(async () => {
     setLoading(true);

@@ -88,7 +88,7 @@ export function Tabs({
                     }
                   : { color: 'var(--erp-text-muted)' }
               }
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-xs font-semibold transition-all whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[6px] text-[12px] font-semibold transition-all whitespace-nowrap ${
                 active ? '' : 'hover:text-[var(--erp-text)]'
               }`}
             >
@@ -105,7 +105,7 @@ export function Tabs({
                     backgroundColor: active ? 'var(--erp-primary-soft)' : 'var(--erp-neutral-soft)',
                     color: active ? 'var(--erp-primary-text)' : 'var(--erp-text-muted)',
                   }}
-                  className="px-1.5 py-0.2 rounded-full text-[10px] font-bold tabular-nums"
+                  className="px-1.5 py-0.2 rounded-full text-[11px] font-semibold tabular-nums"
                 >
                   {tab.count}
                 </span>
@@ -134,7 +134,9 @@ export function Tabs({
             ? { borderColor: 'var(--erp-primary)', color: 'var(--erp-primary-text)' }
             : { borderColor: 'transparent', color: 'var(--erp-text-muted)' }
         }
-        className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold border-b-2 -mb-[1px] transition-colors whitespace-nowrap shrink-0 hover:text-[var(--erp-text)]"
+        className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-[13px] border-b-2 -mb-[1px] transition-colors whitespace-nowrap shrink-0 hover:text-[var(--erp-text)] ${
+          active ? 'font-semibold' : 'font-medium'
+        }`}
       >
         {Icon && (
           <Icon
@@ -170,11 +172,11 @@ export function Tabs({
           {tabs.map((tab) => {
             const Icon = tab.icon;
             return (
-              <span key={tab.id} className="inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-semibold whitespace-nowrap shrink-0">
+              <span key={tab.id} className="inline-flex items-center gap-1.5 px-3 py-2.5 text-[13px] font-semibold whitespace-nowrap shrink-0">
                 {Icon && <Icon className="w-3.5 h-3.5 shrink-0" />}
                 <span>{tab.label}</span>
                 {tab.count !== undefined && tab.count !== null && (
-                  <span className="px-1.5 text-[10px] font-bold">{tab.count}</span>
+                  <span className="px-1.5 text-[11px] font-semibold">{tab.count}</span>
                 )}
               </span>
             );
@@ -200,10 +202,10 @@ export function Tabs({
                   ? { borderColor: 'var(--erp-primary)', color: 'var(--erp-primary-text)', backgroundColor: 'var(--erp-primary-soft)' }
                   : { borderColor: 'transparent', color: 'var(--erp-text-muted)' }
               }
-              className="inline-flex items-center gap-1 px-2.5 py-1.5 my-1 rounded-[7px] border-b-2 text-xs font-semibold hover:bg-[var(--erp-surface-muted)] hover:text-[var(--erp-text)] transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 my-1 rounded-[7px] border-b-2 text-[13px] font-medium hover:bg-[var(--erp-surface-muted)] hover:text-[var(--erp-text)] transition-colors whitespace-nowrap"
             >
               <span>{activeOverflow ? activeOverflow.label : 'More'}</span>
-              <span className="text-[10px] opacity-75 tabular-nums">({overflowTabs.length})</span>
+              <span className="text-[11px] opacity-75 tabular-nums">({overflowTabs.length})</span>
               <ChevronDown className={`w-3.5 h-3.5 transition-transform ${moreOpen ? 'rotate-180' : ''}`} />
             </button>
 
@@ -234,7 +236,7 @@ export function Tabs({
                           ? { backgroundColor: 'var(--erp-primary-soft)', color: 'var(--erp-primary-text)' }
                           : { color: 'var(--erp-text)' }
                       }
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[7px] text-xs font-medium hover:bg-[var(--erp-surface-muted)] transition-colors text-left"
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-[7px] text-[13px] font-medium hover:bg-[var(--erp-surface-muted)] transition-colors text-left"
                     >
                       <span className="flex items-center gap-2 min-w-0 truncate">
                         {Icon && <Icon className="w-3.5 h-3.5 shrink-0 opacity-80" />}

@@ -187,6 +187,39 @@ def get_approval_inbox():
             "priority": "medium",
         })
 
+    cc_rows: List[Dict[str, Any]] = []
+    try:
+        from .customs_clearance import ensure_customs_schema
+        ensure_customs_schema()
+        cc_rows = db_manager.execute_query(
+            """
+            SELECT id, clearance_no, commodity, stage, hold_flag, hold_reason, updated_at
+            FROM customs_clearances
+            WHERE hold_flag = TRUE OR UPPER(COALESCE(stage, '')) = 'RESOLUTION'
+            ORDER BY updated_at DESC
+            LIMIT 25
+            """
+        )
+    except Exception:
+        cc_rows = []
+    for r in cc_rows:
+        items.append({
+            "id": f"cc-{r['id']}",
+            "entity_type": "customs_clearance",
+            "entity_id": r["id"],
+            "code": r.get("clearance_no") or r["id"],
+            "title": f"Customs Hold · {r.get('clearance_no') or r['id']}",
+            "subtitle": r.get("hold_reason") or r.get("commodity") or "Resolution required",
+            "status": "ON_HOLD" if r.get("hold_flag") else str(r.get("stage") or "RESOLUTION").upper(),
+            "date": str(r.get("updated_at") or "")[:10],
+            "amount_base": None,
+            "currency": None,
+            "base_currency": base_curr,
+            "target_tab": "customs_clearance",
+            "target_sub_tab": r["id"],
+            "priority": "high",
+        })
+
     return ApiResponse(
         message="Live approval inbox retrieved",
         data={
@@ -196,7 +229,7 @@ def get_approval_inbox():
                 "sales_order": len(so_rows),
                 "purchase_order": len(po_rows),
                 "leave_request": len(leave_rows),
-                "container": len(cn_rows),
+                "container": len(cn_rows) + len(cc_rows),
             },
             "items": items,
         },
@@ -218,6 +251,61 @@ def take_approval_action(
     decision = payload.decision.strip().upper()
     if decision not in ("APPROVE", "REJECT"):
         raise HTTPException(status_code=400, detail="decision must be APPROVE or REJECT")
+
+    if etype == "customs_clearance":
+        from .customs_clearance import _record_event, ensure_customs_schema
+        ensure_customs_schema()
+        rec = db_manager.execute_one(
+            "SELECT id, clearance_no, stage, hold_flag, hold_reason FROM customs_clearances WHERE id = ? OR clearance_no = ?",
+            [entity_id := payload.entity_id, payload.entity_id],
+        )
+        if not rec:
+            raise HTTPException(status_code=404, detail="Customs clearance dossier not found")
+        comment_txt = (payload.comment or "").strip()
+        if decision == "APPROVE":
+            new_status = "HOLD_CLEARED"
+            db_manager.execute_write(
+                """
+                UPDATE customs_clearances
+                SET hold_flag = FALSE, resolution_status = 'RESOLVED',
+                    resolution_notes = COALESCE(NULLIF(?, ''), resolution_notes),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                [comment_txt, rec["id"]],
+            )
+            _record_event(
+                rec["id"],
+                "HOLD_RELEASED",
+                f"Hold approved & released via Approval Inbox" + (f": {comment_txt}" if comment_txt else "."),
+                current_user,
+                rec.get("stage"),
+                rec.get("stage"),
+            )
+        else:
+            new_status = "RESOLUTION"
+            db_manager.execute_write(
+                """
+                UPDATE customs_clearances
+                SET hold_flag = TRUE, stage = 'RESOLUTION', resolution_status = 'OPEN',
+                    hold_reason = COALESCE(NULLIF(?, ''), hold_reason),
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                [comment_txt, rec["id"]],
+            )
+            _record_event(
+                rec["id"],
+                "HOLD_PLACED",
+                f"Escalated to Resolution via Approval Inbox" + (f": {comment_txt}" if comment_txt else "."),
+                current_user,
+                rec.get("stage"),
+                "RESOLUTION",
+            )
+        return ApiResponse(
+            message=f"Customs dossier {decision.lower()}d successfully",
+            data={"entity_type": etype, "entity_id": rec["id"], "new_status": new_status},
+        )
 
     status_map = {
         "sales_order": ("CONFIRMED", "CANCELLED", "sales_orders"),
@@ -442,6 +530,48 @@ def get_record_preview(entity_type: str, entity_id: str):
                 ],
                 "target_tab": "operations",
                 "target_sub_tab": None,
+                "pdf_url": None,
+            }
+        )
+    if etype == "customs_clearance":
+        from .customs_clearance import _compute_metrics, ensure_customs_schema
+        ensure_customs_schema()
+        rec = db_manager.execute_one(
+            "SELECT * FROM customs_clearances WHERE id = ? OR clearance_no = ?",
+            [entity_id, entity_id],
+        )
+        if not rec:
+            raise HTTPException(status_code=404, detail="Customs clearance dossier not found")
+        base_curr = get_base_currency()
+        rates_map = get_latest_rates_map(base_curr)
+        m = _compute_metrics(rec, base_curr, rates_map)
+        meta = [
+            {"label": "Stage", "value": str(m.get("stage") or "ARRIVAL")},
+            {"label": "Direction", "value": str(m.get("direction") or "IMPORT")},
+            {"label": "B/L / AWB", "value": m.get("bl_no") or m.get("awb_no") or "—"},
+            {"label": "Container", "value": m.get("container_no") or "—"},
+            {"label": "Port of Entry", "value": m.get("port_of_entry") or "—"},
+            {"label": "Customs Lane", "value": str(m.get("customs_lane") or "GREEN")},
+            {"label": "QC Status", "value": str(m.get("qc_status") or "PENDING")},
+            {"label": "Free Days", "value": f"{m.get('free_days_remaining', 0)}d remaining"},
+        ]
+        if m.get("hold_reason"):
+            meta.append({"label": "Hold Reason", "value": m["hold_reason"]})
+        if m.get("customs_broker"):
+            meta.append({"label": "Broker", "value": m["customs_broker"]})
+        return ApiResponse(
+            data={
+                "entity_type": etype,
+                "id": m["id"],
+                "code": m.get("clearance_no") or m["id"],
+                "title": m.get("commodity") or "Customs Clearance",
+                "status": "ON_HOLD" if m.get("hold_flag") else str(m.get("stage") or "ARRIVAL").upper(),
+                "currency": str(m.get("currency") or "USD").upper(),
+                "total": float(m.get("total_clearance_cost") or 0.0),
+                "date": str(m.get("eta") or m.get("updated_at") or "")[:10],
+                "meta": meta,
+                "target_tab": "customs_clearance",
+                "target_sub_tab": m["id"],
                 "pdf_url": None,
             }
         )

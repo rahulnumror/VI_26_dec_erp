@@ -69,6 +69,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
         "import": True,
         "procurement": True,
         "operations": True,
+        "customs_clearance": True,
         "inventory": True,
         "finance": True,
         "transactions": True,
