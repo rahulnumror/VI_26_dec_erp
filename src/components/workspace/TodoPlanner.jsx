@@ -33,6 +33,7 @@ import {
   Eye
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../ui';
 import api from '../../services/api';
 
 // ─── Constants & Categories ──────────────────────────────────────────────────
@@ -103,6 +104,14 @@ function statusBadge(task) {
       </span>
     );
   }
+  if (s === 'REOPENED') {
+    return (
+      <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 uppercase">
+        <span className="w-1.5 h-1.5 rounded-full bg-indigo-500"></span>
+        <span>REOPENED</span>
+      </span>
+    );
+  }
   if (s === 'COMPLETED' || s === 'CLOSED') {
     return (
       <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 uppercase">
@@ -138,6 +147,7 @@ function priorityBadge(priority) {
 // ─── Main Component ───────────────────────────────────────────────────────────
 export default function TodoPlanner({ isMyDay = false }) {
   const { user } = useAuth();
+  const feedback = useFeedback();
   const isEmployeeRole = user?.role === 'EMPLOYEE';
   const currentUserDisplayName = user?.fullName || user?.name || user?.email?.split('@')[0] || 'Staff User';
 
@@ -392,7 +402,12 @@ export default function TodoPlanner({ isMyDay = false }) {
   // 7. Delete Task
   const handleDeleteTask = async (task, e) => {
     if (e) e.stopPropagation();
-    if (!window.confirm(`Are you sure you want to delete ticket ${task.id}?`)) return;
+    const ok = await feedback.confirm({
+      title: 'Delete task',
+      message: `Are you sure you want to delete ticket ${task.id}?`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     try {
       await api.deleteTask(task.id);
       notify('success', `Ticket ${task.id} deleted.`);
@@ -541,7 +556,7 @@ export default function TodoPlanner({ isMyDay = false }) {
                 </div>
               ) : (
                 <p className="text-xs text-slate-500 font-medium">
-                  Centralized work order lifecycle: Manager assignment $\rightarrow$ Assignee acceptance $\rightarrow$ Hold with mandatory comments $\rightarrow$ Resolution &amp; sign-off.
+                  Centralized work order lifecycle: Manager assignment → Assignee acceptance → Hold with mandatory comments → Resolution &amp; sign-off.
                 </p>
               )}
             </div>
@@ -549,7 +564,7 @@ export default function TodoPlanner({ isMyDay = false }) {
 
           {/* Right Controls: Staff Filter & New Ticket Action */}
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
-            {(!user || user.role === 'ADMIN' || user.role === 'HR_MANAGER') ? (
+            {(user && (user.role === 'ADMIN' || user.role === 'IV_ADMIN' || user.role === 'HR_MANAGER' || user.role === 'HR')) ? (
               <div className="text-right sm:text-left">
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                   {isMyDay ? 'VIEW DAILY PLANNER FOR' : 'FILTER BY ASSIGNED STAFF'}
@@ -1434,7 +1449,7 @@ export default function TodoPlanner({ isMyDay = false }) {
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">Assign New Work Order / Ticket</h2>
-                  <span className="text-[11px] text-slate-500 font-medium">Manager $\rightarrow$ Assignee Dispatch Queue</span>
+                  <span className="text-[11px] text-slate-500 font-medium">Manager → Assignee Dispatch Queue</span>
                 </div>
               </div>
               <button 

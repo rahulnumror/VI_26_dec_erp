@@ -8,6 +8,12 @@ import {
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
 import OrderExecutionModal from '../operations/OrderExecutionModal';
+import { useCurrency } from '../../context/CurrencyContext';
+import LinkedDocsBar from '../common/LinkedDocsBar';
+import AttachmentsPanel from '../common/AttachmentsPanel';
+import CustomFieldsPanel from '../common/CustomFieldsPanel';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { Tabs, useFeedback, SkeletonRows } from '../ui';
 
 const STATUS_COLORS = {
   DRAFT: 'bg-slate-100 text-slate-700',
@@ -49,131 +55,8 @@ export default function ProcurementView({ initialSubTab = 'dashboard' }) {
   const [viewingOrderDetailsPO, setViewingOrderDetailsPO] = useState(null);
   const [notification, setNotification] = useState(null);
 
-  const [supplierPIs, setSupplierPIs] = useState([
-    {
-      id: 'SPI-001',
-      pi_number: 'SUP/IV/PI/2026-882',
-      supplier_name: 'JOY MA TARA AGRO OIL',
-      contract_no: 'JMT-D29-25-26',
-      date: '2026-01-05',
-      product_name: 'DE OILED RICE BRAN',
-      category_size: 'COMMODITY',
-      quantity: 200,
-      uom: 'MT',
-      rate: 137.0,
-      total_amount: 27400.0,
-      currency: 'USD',
-      tolerance_percent: '+-10',
-      port_of_discharge: 'HAI PHONG PORT VIETNAM',
-      delivery_terms: 'CFR',
-      payment_terms: 'DA',
-      status: 'CONFIRMED',
-      linked_po: 'IMP/IV/PO/2026-4',
-    },
-    {
-      id: 'SPI-002',
-      pi_number: 'SUP/IV/PI/2026-885',
-      supplier_name: 'BAC GIANG FORESTRY CO. LTD',
-      contract_no: 'BG-TIMBER-2026-11',
-      date: '2026-10-12',
-      product_name: 'CORE VENEER | EUCALYPTUS CORE VENEER 2.0 MM',
-      category_size: 'COMMODITY',
-      quantity: 100,
-      uom: 'CBM',
-      rate: 185.0,
-      total_amount: 18500.0,
-      currency: 'USD',
-      tolerance_percent: '+-10',
-      port_of_discharge: 'ONNE PORT',
-      delivery_terms: 'CIF',
-      payment_terms: '100% TTR AGAINST SCAN',
-      status: 'PENDING',
-      linked_po: null,
-    },
-    {
-      id: 'SPI-003',
-      pi_number: 'SUP/IV/PI/2026-891',
-      supplier_name: 'YEN BAI CINNAMON & SPICE CO.',
-      contract_no: 'YB-SPICE-2026-04',
-      date: '2026-10-20',
-      product_name: 'SPICES | MINI CIGAR CASSIA',
-      category_size: 'GRADE A',
-      quantity: 15,
-      uom: 'MT',
-      rate: 2870.0,
-      total_amount: 43050.0,
-      currency: 'USD',
-      tolerance_percent: '+-5',
-      port_of_discharge: 'KOLKATA PORT INDIA',
-      delivery_terms: 'CIF',
-      payment_terms: '30% ADVANCE / 70% BL',
-      status: 'CONFIRMED',
-      linked_po: 'EXP/IV/PO/2026-19',
-    }
-  ]);
-
-  const [productionPlans, setProductionPlans] = useState([
-    {
-      id: 'PRD-001',
-      plan_no: 'PRD/IV/2026-081',
-      batch_name: 'Eucalyptus Core Veneer 2.0mm Peeling & Kiln-Drying #12',
-      target_product: 'CORE VENEER | EUCALYPTUS CORE VENEER 2.0 MM',
-      raw_material: 'Eucalyptus Timber Logs Grade A',
-      raw_input_qty: 135.0,
-      raw_input_uom: 'MT',
-      planned_output_qty: 100.0,
-      actual_output_qty: 98.5,
-      output_uom: 'CBM',
-      expected_yield_pct: 74.0,
-      actual_yield_pct: 73.0,
-      plant_location: 'Hai Phong Plant 1 - Veneer Line A',
-      supervisor: 'Nguyen Van Thao',
-      start_date: '2026-11-01',
-      target_date: '2026-11-15',
-      status: 'IN_PROGRESS',
-      notes: 'Moisture content controlled below 14% post kiln-drying.'
-    },
-    {
-      id: 'PRD-002',
-      plan_no: 'PRD/IV/2026-082',
-      batch_name: 'Cassia Cigar Rolling, Grading & Sizing #05',
-      target_product: 'SPICES | MINI CIGAR CASSIA',
-      raw_material: 'Raw Split Cinnamon Bark (Yen Bai)',
-      raw_input_qty: 22.0,
-      raw_input_uom: 'MT',
-      planned_output_qty: 18.0,
-      actual_output_qty: 18.2,
-      output_uom: 'MT',
-      expected_yield_pct: 82.0,
-      actual_yield_pct: 82.7,
-      plant_location: 'Yen Bai Spice Processing Unit 2',
-      supervisor: 'Tran Duc Duy',
-      start_date: '2026-10-15',
-      target_date: '2026-10-28',
-      status: 'COMPLETED',
-      notes: 'Roll length 8-10cm, volatile oil content 3.2% tested.'
-    },
-    {
-      id: 'PRD-003',
-      plan_no: 'PRD/IV/2026-083',
-      batch_name: 'Rice Bran De-Oiling, Solvent Extraction & Pelletizing #22',
-      target_product: 'DE OILED RICE BRAN',
-      raw_material: 'Crude Rice Bran 18% Oil Content',
-      raw_input_qty: 260.0,
-      raw_input_uom: 'MT',
-      planned_output_qty: 200.0,
-      actual_output_qty: 0.0,
-      output_uom: 'MT',
-      expected_yield_pct: 77.0,
-      actual_yield_pct: 0.0,
-      plant_location: 'Joy Ma Tara Agro Solvent Plant (India Unit)',
-      supervisor: 'SKUMAR.PURCHASE',
-      start_date: '2026-11-20',
-      target_date: '2026-12-05',
-      status: 'PLANNED',
-      notes: 'Solvent extraction pellets bulk bagged for container loading.'
-    }
-  ]);
+  const [supplierPIs, setSupplierPIs] = useState([]);
+  const [productionPlans, setProductionPlans] = useState([]);
 
   const handleConvertPIToPO = (spi) => {
     setPrefilledPOData({
@@ -213,16 +96,36 @@ export default function ProcurementView({ initialSubTab = 'dashboard' }) {
     setShowCreatePO(true);
   };
 
-  const handleCreateProdPlan = (planData) => {
-    setProductionPlans(prev => [planData, ...prev]);
-    setShowCreateProdPlan(false);
-    notify('success', `Production Plan ${planData.plan_no} created successfully.`);
+  const handleCreateProdPlan = async (planData) => {
+    const created = await api.createProductionPlan(planData);
+    if (created) {
+      setProductionPlans(prev => [created, ...prev]);
+      setShowCreateProdPlan(false);
+      notify('success', `Production Plan ${created.plan_no} saved to database.`);
+    } else {
+      notify('error', 'Failed to save production plan.');
+    }
   };
 
-  const handleCreateSupplierPI = (piData) => {
-    setSupplierPIs(prev => [piData, ...prev]);
-    setShowCreateSupplierPI(false);
-    notify('success', `Supplier PI ${piData.pi_number} recorded successfully.`);
+  const handleUpdateProdPlanStatus = async (id, status) => {
+    const updated = await api.updateProductionPlan(id, { status });
+    if (updated) {
+      setProductionPlans(prev => prev.map(p => p.id === id ? updated : p));
+      notify('success', `Production plan status updated to ${status}.`);
+    } else {
+      notify('error', 'Failed to update production plan status.');
+    }
+  };
+
+  const handleCreateSupplierPI = async (piData) => {
+    const created = await api.createSupplierPI(piData);
+    if (created) {
+      setSupplierPIs(prev => [created, ...prev]);
+      setShowCreateSupplierPI(false);
+      notify('success', `Supplier PI ${created.pi_number} saved to database.`);
+    } else {
+      notify('error', 'Failed to save supplier PI.');
+    }
   };
 
   const notify = (type, msg) => {
@@ -236,14 +139,18 @@ export default function ProcurementView({ initialSubTab = 'dashboard' }) {
 
   const loadData = async () => {
     setLoading(true);
-    const [posData, grnsData, summaryData] = await Promise.all([
+    const [posData, grnsData, summaryData, spiData, ppData] = await Promise.all([
       api.getPurchaseOrders(),
       api.getGRNs(),
       api.getProcurementSummary(),
+      api.getSupplierPIs(),
+      api.getProductionPlans(),
     ]);
     if (posData) setPurchaseOrders(posData);
     if (grnsData) setGrns(grnsData);
     if (summaryData) setSummary(summaryData);
+    if (Array.isArray(spiData)) setSupplierPIs(spiData);
+    if (Array.isArray(ppData)) setProductionPlans(ppData);
     setLoading(false);
   };
 
@@ -343,29 +250,11 @@ export default function ProcurementView({ initialSubTab = 'dashboard' }) {
   return (
     <div className="p-4 sm:p-6 space-y-6 w-full max-w-full min-w-0">
       {/* Sub-Navigation */}
-      <div className="flex items-center space-x-1 bg-white rounded-xl shadow-sm border border-slate-200 p-1.5 overflow-x-auto">
-        {subTabs.map(tab => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition-all whitespace-nowrap ${
-                activeSubTab === tab.id
-                  ? 'bg-[#1E40AF] text-white shadow-sm'
-                  : 'text-slate-500 hover:bg-slate-50 hover:text-[#1E40AF]'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <Tabs tabs={subTabs} activeTab={activeSubTab} onChange={setActiveSubTab} variant="underline" />
 
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="w-10 h-10 border-4 border-[#1E40AF] border-t-transparent rounded-full animate-spin" />
+        <div className="erp-card p-2">
+          <SkeletonRows rows={8} cols={6} />
         </div>
       ) : (
         <>
@@ -394,7 +283,7 @@ export default function ProcurementView({ initialSubTab = 'dashboard' }) {
           {activeSubTab === 'production_plan' && (
             <ProductionPlanList
               plans={productionPlans}
-              onStatusChange={(id, st) => setProductionPlans(prev => prev.map(p => p.id === id ? { ...p, status: st } : p))}
+              onStatusChange={handleUpdateProdPlanStatus}
               onCreateNew={() => setShowCreateProdPlan(true)}
             />
           )}
@@ -488,13 +377,14 @@ export default function ProcurementView({ initialSubTab = 'dashboard' }) {
 // ═══════════ PROCUREMENT DASHBOARD ═══════════
 
 function ProcurementDashboard({ summary, onNavigate }) {
+  const { baseCurrency, formatInDisplay } = useCurrency();
   if (!summary) return null;
 
   const kpis = [
     { label: 'Total Purchase Orders', value: summary.total_pos, icon: ShoppingCart, color: 'text-[#1E40AF]', bg: 'bg-blue-50' },
-    { label: 'Open PO Value', value: `$${(summary.open_po_value || 0).toLocaleString()}`, icon: DollarSign, color: 'text-[#D97706]', bg: 'bg-amber-50' },
+    { label: 'Open PO Value', value: formatInDisplay(summary.open_po_value || 0, baseCurrency), icon: DollarSign, color: 'text-[#D97706]', bg: 'bg-amber-50' },
     { label: 'Pending Approvals', value: summary.pending_approvals, icon: Clock, color: 'text-orange-600', bg: 'bg-orange-50' },
-    { label: 'Total Spend', value: `$${(summary.total_spend || 0).toLocaleString()}`, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' },
+    { label: 'Total Spend', value: formatInDisplay(summary.total_spend || 0, baseCurrency), icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' },
     { label: 'GRNs This Month', value: summary.grns_this_month, icon: Package, color: 'text-indigo-600', bg: 'bg-indigo-50' },
     { label: 'Active Suppliers', value: summary.suppliers_active, icon: Truck, color: 'text-purple-600', bg: 'bg-purple-50' },
   ];
@@ -502,7 +392,7 @@ function ProcurementDashboard({ summary, onNavigate }) {
   return (
     <div className="space-y-6">
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {kpis.map((kpi, i) => {
           const Icon = kpi.icon;
           return (
@@ -565,7 +455,7 @@ function ProcurementDashboard({ summary, onNavigate }) {
                   <p className="text-[10px] text-slate-500">{po.supplier_name}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-bold text-slate-700">${(po.grand_total || 0).toLocaleString()}</p>
+                  <p className="text-xs font-bold text-slate-700">{formatInDisplay(po.grand_total || 0, po.currency || 'USD')}</p>
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${STATUS_COLORS[po.status] || 'bg-slate-100'}`}>
                     {po.status?.replace(/_/g, ' ')}
                   </span>
@@ -583,6 +473,7 @@ function ProcurementDashboard({ summary, onNavigate }) {
 // ═══════════ PURCHASE ORDER LIST ═══════════
 
 function PurchaseOrderList({ orders, statusFilter, onFilterChange, onSelect, onStatusUpdate, onCreateNew, onViewPdf, onViewOrderDetails, onExportCsv }) {
+  const { displayCurrency, formatInDisplay, formatMoney } = useCurrency();
   const statusOptions = ['ALL', 'DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'SENT', 'PARTIALLY_RECEIVED', 'FULLY_RECEIVED', 'CLOSED', 'CANCELLED'];
 
   const columns = [
@@ -624,9 +515,16 @@ function PurchaseOrderList({ orders, statusFilter, onFilterChange, onSelect, onS
     },
     {
       key: 'grand_total',
-      header: 'TOTAL VALUE',
+      header: `TOTAL VALUE (${displayCurrency})`,
       align: 'right',
-      render: (val) => <span className="font-bold text-slate-900 font-mono">${(val || 0).toLocaleString()}</span>
+      render: (val, po) => (
+        <div className="text-right">
+          <span className="font-bold text-slate-900 font-mono">{formatInDisplay(val || 0, po.currency || 'USD')}</span>
+          {(po.currency || 'USD') !== displayCurrency && (
+            <div className="text-[10px] font-mono text-slate-400">{formatMoney(val || 0, po.currency || 'USD')}</div>
+          )}
+        </div>
+      )
     },
     {
       key: 'status',
@@ -865,9 +763,10 @@ function GRNList({ grns, purchaseOrders, onCreateNew }) {
 // ═══════════ CREATE PO MODAL ═══════════
 
 function CreatePOModal({ initialData, onClose, onSubmit }) {
+  const { currencies, baseCurrency, getRate, formatMoney } = useCurrency();
   const [form, setForm] = useState(initialData || {
     supplier_name: '', order_date: new Date().toISOString().split('T')[0],
-    expected_delivery_date: '', currency: 'USD', exchange_rate: 1.0,
+    expected_delivery_date: '', currency: baseCurrency || 'USD', exchange_rate: 1.0,
     payment_terms: 'DA', incoterms: 'CFR', incoterms_location: '',
     delivery_warehouse: 'Hanoi HQ', remarks: '',
     contract_no: 'JMT-D29-25-26', purchase_manager: 'SKUMAR.PURCHASE',
@@ -984,11 +883,30 @@ function CreatePOModal({ initialData, onClose, onSubmit }) {
             </div>
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase">Currency</label>
-              <select value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}
-                className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold">
-                {CURRENCIES.map(c => <option key={c} value={c}>{c}</option>)}
+              <select
+                value={form.currency}
+                onChange={e => {
+                  const next = e.target.value;
+                  const rate = next === baseCurrency ? 1.0 : Number(getRate(next, baseCurrency).toFixed(6));
+                  setForm(f => ({ ...f, currency: next, exchange_rate: rate }));
+                }}
+                className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold"
+              >
+                {currencies.map(c => <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>)}
               </select>
             </div>
+            {form.currency !== baseCurrency && (
+              <div>
+                <label className="text-[10px] font-bold text-slate-500 uppercase">FX Rate (1 {form.currency} → {baseCurrency})</label>
+                <input
+                  type="number"
+                  step="0.000001"
+                  value={form.exchange_rate}
+                  onChange={e => setForm(f => ({ ...f, exchange_rate: parseFloat(e.target.value) || 1.0 }))}
+                  className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs font-mono"
+                />
+              </div>
+            )}
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase">Delivery Warehouse</label>
               <input value={form.delivery_warehouse} onChange={e => setForm(f => ({ ...f, delivery_warehouse: e.target.value }))}
@@ -1044,7 +962,7 @@ function CreatePOModal({ initialData, onClose, onSubmit }) {
                           className="w-14 px-2 py-1.5 border border-slate-200 rounded text-xs" />
                       </td>
                       <td className="px-2 py-1.5 text-xs font-bold text-slate-700">
-                        ${(item.quantity * item.rate * (1 - item.discount_percent / 100)).toLocaleString()}
+                        {formatMoney(item.quantity * item.rate * (1 - item.discount_percent / 100), form.currency)}
                       </td>
                       <td className="px-2 py-1.5">
                         {form.items.length > 1 && (
@@ -1061,8 +979,8 @@ function CreatePOModal({ initialData, onClose, onSubmit }) {
           {/* Total */}
           <div className="flex justify-end">
             <div className="bg-slate-50 rounded-lg px-6 py-3 text-right">
-              <p className="text-[10px] font-bold text-slate-400 uppercase">Grand Total</p>
-              <p className="text-xl font-bold text-[#1E40AF]">${subtotal.toLocaleString()}</p>
+              <p className="text-[10px] font-bold text-slate-400 uppercase">Grand Total ({form.currency})</p>
+              <p className="text-xl font-bold text-[#1E40AF]">{formatMoney(subtotal, form.currency)}</p>
             </div>
           </div>
         </div>
@@ -1140,7 +1058,7 @@ function CreateGRNModal({ purchaseOrders, onClose, onSubmit }) {
                 className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs">
                 <option value="">— Select PO —</option>
                 {purchaseOrders.map(po => (
-                  <option key={po.id} value={po.id}>{po.po_number} — {po.supplier_name} (${po.grand_total?.toLocaleString()})</option>
+                  <option key={po.id} value={po.id}>{po.po_number} — {po.supplier_name} ({po.currency || 'USD'} {(po.grand_total || 0).toLocaleString()})</option>
                 ))}
               </select>
             </div>
@@ -1227,6 +1145,8 @@ function CreateGRNModal({ purchaseOrders, onClose, onSubmit }) {
 // ═══════════ PO DETAIL DRAWER ═══════════
 
 function PODetailDrawer({ po, onClose, onStatusUpdate, onViewPdf }) {
+  const { formatMoney } = useCurrency();
+  const poCurr = po.currency || 'USD';
   return (
     <div className="fixed inset-0 bg-black/30 z-[100] flex justify-end">
       <div className="w-full max-w-lg bg-white shadow-2xl h-full overflow-y-auto">
@@ -1281,11 +1201,11 @@ function PODetailDrawer({ po, onClose, onStatusUpdate, onViewPdf }) {
                   <div key={item.id} className="bg-slate-50 rounded-lg p-3">
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-bold text-slate-700">{item.item_name}</p>
-                      <p className="text-xs font-bold text-[#1E40AF]">${(item.amount || 0).toLocaleString()}</p>
+                      <p className="text-xs font-bold text-[#1E40AF]">{formatMoney(item.amount || 0, poCurr)}</p>
                     </div>
                     <div className="flex items-center space-x-4 mt-1.5 text-[10px] text-slate-500">
                       <span>Qty: {item.quantity} {item.uom}</span>
-                      <span>Rate: ${item.rate?.toLocaleString()}/{item.uom}</span>
+                      <span>Rate: {formatMoney(item.rate || 0, poCurr)}/{item.uom}</span>
                       <span>Received: {item.received_qty || 0} {item.uom}</span>
                       {item.quality_grade && <span>Grade: {item.quality_grade}</span>}
                     </div>
@@ -1297,10 +1217,10 @@ function PODetailDrawer({ po, onClose, onStatusUpdate, onViewPdf }) {
 
           {/* Totals */}
           <div className="bg-[#1E40AF]/5 rounded-lg p-4 space-y-1.5">
-            <div className="flex justify-between text-xs"><span className="text-slate-500">Subtotal</span><span className="font-bold">${(po.subtotal || 0).toLocaleString()}</span></div>
-            <div className="flex justify-between text-xs"><span className="text-slate-500">Tax</span><span className="font-bold">${(po.tax_amount || 0).toLocaleString()}</span></div>
-            <div className="flex justify-between text-xs"><span className="text-slate-500">Shipping</span><span className="font-bold">${(po.shipping_charges || 0).toLocaleString()}</span></div>
-            <div className="flex justify-between text-sm border-t border-slate-200 pt-2 mt-2"><span className="font-bold text-slate-700">Grand Total</span><span className="font-bold text-[#1E40AF]">${(po.grand_total || 0).toLocaleString()}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-slate-500">Subtotal ({poCurr})</span><span className="font-bold">{formatMoney(po.subtotal || 0, poCurr)}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-slate-500">Tax</span><span className="font-bold">{formatMoney(po.tax_amount || 0, poCurr)}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-slate-500">Shipping</span><span className="font-bold">{formatMoney(po.shipping_charges || 0, poCurr)}</span></div>
+            <div className="flex justify-between text-sm border-t border-slate-200 pt-2 mt-2"><span className="font-bold text-slate-700">Grand Total ({poCurr})</span><span className="font-bold text-[#1E40AF]">{formatMoney(po.grand_total || 0, poCurr)}</span></div>
           </div>
 
           {po.remarks && (
@@ -1309,6 +1229,10 @@ function PODetailDrawer({ po, onClose, onStatusUpdate, onViewPdf }) {
               <p className="text-xs text-slate-600">{po.remarks}</p>
             </div>
           )}
+
+          <LinkedDocsBar entityType="purchase_order" entityId={po.id} />
+          <CustomFieldsPanel entityType="purchase_order" entityId={po.id} />
+          <AttachmentsPanel entityType="purchase_order" entityId={po.id} />
 
           {/* Lifecycle Action Bar */}
           <div className="border-t border-slate-200 pt-4">
@@ -1482,6 +1406,11 @@ function PODetailDrawer({ po, onClose, onStatusUpdate, onViewPdf }) {
 // ═══════════════════════════════════════════════════════════
 
 function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
+  const { branding } = useBusinessConfig();
+  const feedback = useFeedback();
+  const companyName = branding?.company_name || 'Your Company';
+  const companyShort = (branding?.company_short_name || companyName.slice(0, 6)).toUpperCase();
+  const tagline = branding?.tagline || 'Enterprise Resource Planning';
   if (!po) return null;
 
   return (
@@ -1508,11 +1437,21 @@ function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
               <span>Export CSV</span>
             </button>
             <button
+              onClick={async () => {
+                const res = await api.downloadPdf(`/pdf/purchase-order/${encodeURIComponent(po.id)}`, `PO_${po.po_number || po.id}.pdf`);
+                if (!res.ok) feedback.error(res.error || 'Could not download PDF');
+              }}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm flex items-center space-x-1.5 transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download PDF</span>
+            </button>
+            <button
               onClick={() => window.print()}
               className="px-4 py-1.5 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow-sm flex items-center space-x-1.5 transition"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save as PDF</span>
+              <span>Print</span>
             </button>
             <button onClick={onClose} className="p-1.5 hover:bg-slate-200 rounded-lg text-slate-500 transition-colors">
               <X className="w-5 h-5" />
@@ -1526,14 +1465,17 @@ function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
           <div className="flex items-start justify-between border-b-2 border-[#1E40AF] pb-5">
             <div>
               <div className="flex items-center space-x-2">
-                <span className="text-2xl font-black tracking-tight text-[#1E40AF]">SOILEX</span>
-                <span className="text-xs font-bold text-[#D97706] tracking-widest uppercase mt-1">LIFE SCIENCE LTD</span>
+                <span className="text-2xl font-black tracking-tight text-[#1E40AF]">{companyShort}</span>
+                <span className="text-xs font-bold text-[#D97706] tracking-widest uppercase mt-1">{companyName}</span>
               </div>
-              <p className="text-[11px] text-slate-500 font-medium mt-0.5">Agricultural Commodities, Spices, Extracts &amp; Global Trade</p>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">{tagline}</p>
               <div className="text-[10px] text-slate-400 mt-2 space-y-0.5">
-                <p>Hanoi HQ: Charmvit Tower, 117 Tran Duy Hung, Cau Giay, Hanoi, Vietnam</p>
-                <p>Maritime Logistics: Dinh Vu Industrial Logistics Hub, Hai An, Haiphong</p>
-                <p>Tax / VAT Reg: <strong>VN-0108928374</strong> • Tel: +84 (24) 3782-9900 • Web: www.soilex.vn</p>
+                {branding?.address && <p>{branding.address}</p>}
+                <p>
+                  {branding?.tax_id ? <>Tax / VAT Reg: <strong>{branding.tax_id}</strong> • </> : null}
+                  {branding?.phone ? <>Tel: {branding.phone} • </> : null}
+                  {branding?.website ? <>Web: {branding.website}</> : <>Official Purchase Order</>}
+                </p>
               </div>
             </div>
 
@@ -1605,9 +1547,9 @@ function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
                       </td>
                       <td className="py-2.5 px-3 text-right font-semibold text-slate-700">{item.quantity}</td>
                       <td className="py-2.5 px-3 text-center font-medium text-slate-500">{item.uom}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-700 font-mono">${(item.rate || 0).toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 font-mono">{po.currency || 'USD'} {(item.rate || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="py-2.5 px-3 text-right text-slate-500">{item.discount_percent ? `${item.discount_percent}%` : '—'}</td>
-                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">${lineAmt.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">{po.currency || 'USD'} {lineAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   );
                 })}
@@ -1637,19 +1579,19 @@ function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
               <div className="flex justify-between text-slate-600">
                 <span>Subtotal ({po.currency || 'USD'}):</span>
-                <span className="font-semibold font-mono">${(po.subtotal || 0).toLocaleString()}</span>
+                <span className="font-semibold font-mono">{po.currency || 'USD'} {(po.subtotal || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Tax / Duty Amount:</span>
-                <span className="font-semibold font-mono">${(po.tax_amount || 0).toLocaleString()}</span>
+                <span className="font-semibold font-mono">{po.currency || 'USD'} {(po.tax_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Freight &amp; Handling:</span>
-                <span className="font-semibold font-mono">${(po.shipping_charges || 0).toLocaleString()}</span>
+                <span className="font-semibold font-mono">{po.currency || 'USD'} {(po.shipping_charges || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-base font-black text-[#1E40AF] border-t border-slate-200 pt-2 mt-2">
-                <span>Net Purchase Total:</span>
-                <span className="font-mono">${(po.grand_total || 0).toLocaleString()}</span>
+                <span>Net Purchase Total ({po.currency || 'USD'}):</span>
+                <span className="font-mono">{po.currency || 'USD'} {(po.grand_total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           </div>
@@ -1662,13 +1604,13 @@ function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
               </div>
               <p className="font-bold text-slate-800">Nguyen Van Binh</p>
               <p className="text-slate-500 text-[11px]">Head of Global Procurement</p>
-              <p className="text-slate-400 text-[10px]">SOILEX Life Science Ltd</p>
+              <p className="text-slate-400 text-[10px]">{companyName}</p>
             </div>
 
             {/* Corporate Seal Emblem */}
             <div className="w-24 h-24 rounded-full border-2 border-dashed border-[#1E40AF]/40 flex flex-col items-center justify-center p-1 text-center text-[#1E40AF] select-none">
               <Building2 className="w-5 h-5 text-[#1E40AF]/60" />
-              <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">SOILEX SEAL</span>
+              <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">{companyShort} SEAL</span>
               <span className="text-[6px] font-semibold text-slate-400">PROCUREMENT</span>
             </div>
 
@@ -1683,7 +1625,7 @@ function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
           </div>
 
           <div className="text-center text-[9px] text-slate-400 border-t border-slate-100 pt-3 mt-6">
-            Generated via SOILEX Life Science Enterprise ERP • Document Hash: {po.id}-SLX-SECURE-VERIFIED
+            Generated via {companyName} ERP • Document Hash: {po.id}-SLX-SECURE-VERIFIED
           </div>
         </div>
 
@@ -1719,6 +1661,7 @@ function PurchaseOrderPDFModal({ po, onClose, onExportCsv }) {
 // ═══════════════════════════════════════════════════════════
 
 function PIForPurchaseList({ supplierPIs, onConvert, onCreateNew, onViewOrderDetails }) {
+  const { displayCurrency, convert, formatInDisplay, formatMoney } = useCurrency();
   const [filter, setFilter] = useState('ALL');
   const [search, setSearch] = useState('');
 
@@ -1731,7 +1674,7 @@ function PIForPurchaseList({ supplierPIs, onConvert, onCreateNew, onViewOrderDet
     return matchStatus && matchSearch;
   });
 
-  const totalValue = supplierPIs.reduce((sum, p) => sum + (p.total_amount || 0), 0);
+  const totalValue = supplierPIs.reduce((sum, p) => sum + convert(p.total_amount || 0, p.currency || 'USD', displayCurrency), 0);
   const confirmedCount = supplierPIs.filter(p => p.status === 'CONFIRMED').length;
 
   return (
@@ -1744,7 +1687,7 @@ function PIForPurchaseList({ supplierPIs, onConvert, onCreateNew, onViewOrderDet
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <span className="text-[10px] font-bold text-slate-400 uppercase block">Total Commitment</span>
-          <span className="text-xl font-bold text-emerald-700">${totalValue.toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+          <span className="text-xl font-bold text-emerald-700">{formatInDisplay(totalValue, displayCurrency)}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <span className="text-[10px] font-bold text-slate-400 uppercase block">Confirmed Status</span>
@@ -1805,8 +1748,8 @@ function PIForPurchaseList({ supplierPIs, onConvert, onCreateNew, onViewOrderDet
               <th className="px-4 py-3">Supplier & Origin</th>
               <th className="px-4 py-3">Product / Commodity</th>
               <th className="px-4 py-3">Qty & Unit</th>
-              <th className="px-4 py-3">Rate (USD)</th>
-              <th className="px-4 py-3">Total Value ($)</th>
+              <th className="px-4 py-3">Rate ({displayCurrency})</th>
+              <th className="px-4 py-3">Total Value ({displayCurrency})</th>
               <th className="px-4 py-3">Terms & Route</th>
               <th className="px-4 py-3">Status</th>
               <th className="px-4 py-3 text-right">Actions</th>
@@ -1825,9 +1768,12 @@ function PIForPurchaseList({ supplierPIs, onConvert, onCreateNew, onViewOrderDet
                 </td>
                 <td className="px-4 py-3 font-medium text-slate-800">{spi.product_name}</td>
                 <td className="px-4 py-3 font-bold text-slate-700">{spi.quantity} {spi.uom}</td>
-                <td className="px-4 py-3 font-mono text-slate-600">${spi.rate?.toFixed(2)}</td>
+                <td className="px-4 py-3 font-mono text-slate-600">{formatInDisplay(spi.rate || 0, spi.currency || 'USD')}</td>
                 <td className="px-4 py-3 font-mono font-bold text-emerald-700">
-                  ${spi.total_amount?.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                  {formatInDisplay(spi.total_amount || 0, spi.currency || 'USD')}
+                  {(spi.currency || 'USD') !== displayCurrency && (
+                    <div className="text-[10px] font-normal text-slate-400">{formatMoney(spi.total_amount || 0, spi.currency || 'USD')}</div>
+                  )}
                 </td>
                 <td className="px-4 py-3 text-[11px] text-slate-600">
                   <span className="font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded mr-1">{spi.delivery_terms}</span>

@@ -1,64 +1,35 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import {
   Truck, Plus, Search, Download, MapPin, Calendar, Container,
-  CheckCircle2, Clock, User, FileText, X, Filter
+  CheckCircle2, Clock, User, FileText, X, Filter, Trash2
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback, PageHeader, Button, KpiCard } from '../ui';
+import { useCurrency } from '../../context/CurrencyContext';
+import api from '../../services/api';
 
-const INITIAL_DRIVER_ENTRIES = [
-  {
-    id: 'DRV-2026-041',
-    date: '2026-12-05',
-    driverName: 'Lê Văn Tài',
-    vehicleNo: '51C-884.12',
-    containerNo: 'MSCU-4829104',
-    blNo: 'MEDU-VN-99104',
-    route: 'Binh Duong Hub → Cat Lai Port Terminal',
-    cargo: 'Black Pepper FAQ 550g/l (24.5 MT)',
-    status: 'DELIVERED',
-    expensesUsd: 145,
-  },
-  {
-    id: 'DRV-2026-040',
-    date: '2026-12-05',
-    driverName: 'Trần Minh Quân',
-    vehicleNo: '29H-412.90',
-    containerNo: 'MAEU-7731092',
-    blNo: 'MAEU-HN-44210',
-    route: 'Hanoi Bio-Hub → Hai Phong Berth 3',
-    cargo: 'Cassia Split Cinnamon (22.0 MT)',
-    status: 'IN_TRANSIT',
-    expensesUsd: 210,
-  },
-  {
-    id: 'DRV-2026-039',
-    date: '2026-12-04',
-    driverName: 'Suresh Menon',
-    vehicleNo: 'KL-07-CD-9102',
-    containerNo: 'CMAU-1192834',
-    blNo: 'CMA-IN-30811',
-    route: 'Kochi Spice Extraction Lab → Vallarpadam ICTT',
-    cargo: 'Green Cardamom Bold 8mm+ (14.2 MT)',
-    status: 'DELIVERED',
-    expensesUsd: 98,
-  },
-  {
-    id: 'DRV-2026-038',
-    date: '2026-12-03',
-    driverName: 'Lê Văn Tài',
-    vehicleNo: '51C-884.12',
-    containerNo: 'HLXU-5512098',
-    blNo: 'HLC-VN-77120',
-    route: 'Dong Nai Warehouse → Cai Mep Deep Sea Port',
-    cargo: 'Star Anise Autumn Crop (18.0 MT)',
-    status: 'PENDING_GATE_IN',
-    expensesUsd: 165,
-  },
-];
+const mapEntry = (r) => ({
+  id: r.id,
+  date: r.date,
+  driverName: r.driver_name || r.driverName || '',
+  driverId: r.driver_id || r.driverId || '',
+  driverEmail: r.driver_email || r.driverEmail || '',
+  vehicleNo: r.vehicle_no || r.vehicleNo || '',
+  containerNo: r.container_no || r.containerNo || '',
+  blNo: r.bl_no || r.blNo || '',
+  route: r.route || '',
+  cargo: r.cargo || '',
+  status: r.status || 'IN_TRANSIT',
+  expensesUsd: Number(r.expenses_usd ?? r.expensesUsd ?? 0),
+  currency: r.currency || 'USD',
+});
 
 export default function DriverEntryView() {
   const { user, normalizedRole, hasPermission } = useAuth();
-  const [entries, setEntries] = useState(INITIAL_DRIVER_ENTRIES);
+  const feedback = useFeedback();
+  const { displayCurrency, formatInDisplay, convert } = useCurrency();
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -74,15 +45,36 @@ export default function DriverEntryView() {
     status: 'IN_TRANSIT',
   });
 
+  const loadEntries = useCallback(async () => {
+    setLoading(true);
+    try {
+      const rows = await api.getDriverEntries(statusFilter, search);
+      setEntries(Array.isArray(rows) ? rows.map(mapEntry) : []);
+    } catch {
+      setEntries([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [statusFilter, search]);
+
+  useEffect(() => {
+    loadEntries();
+  }, [loadEntries]);
+
   const canCreate = hasPermission('DRIVERENTRIES_CREATE') || hasPermission('DRIVERENTRIES_ACCESS_OWN');
   const isOwnOnly = normalizedRole === 'DRIVER' && !hasPermission('DRIVERENTRIES_ACCESS');
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return entries.filter((item) => {
-      if (isOwnOnly && user?.name && !item.driverName.toLowerCase().includes(user.name.split(' ')[0].toLowerCase())) {
-        // Show driver's own trips cleanly alongside general fallback when demo names differ
-        if (item.driverName !== 'Lê Văn Tài') return false;
+      if (isOwnOnly) {
+        const userId = String(user?.employee_id || user?.id || '').toLowerCase();
+        const userEmail = String(user?.email || '').toLowerCase();
+        const userName = String(user?.name || '').toLowerCase();
+        const matchesId = userId && String(item.driverId || '').toLowerCase() === userId;
+        const matchesEmail = userEmail && String(item.driverEmail || '').toLowerCase() === userEmail;
+        const matchesName = userName && String(item.driverName || '').toLowerCase() === userName;
+        if (!matchesId && !matchesEmail && !matchesName) return false;
       }
       if (statusFilter !== 'ALL' && item.status !== statusFilter) return false;
       if (!q) return true;
@@ -97,33 +89,57 @@ export default function DriverEntryView() {
     });
   }, [entries, search, statusFilter, isOwnOnly, user]);
 
-  const handleAddTrip = (e) => {
+  const handleAddTrip = async (e) => {
     e.preventDefault();
-    const newEntry = {
-      id: `DRV-2026-0${entries.length + 42}`,
+    const created = await api.createDriverEntry({
       date: form.date,
-      driverName: form.driverName || user?.name || 'Fleet Driver',
-      vehicleNo: form.vehicleNo.toUpperCase(),
-      containerNo: form.containerNo.toUpperCase(),
-      blNo: form.blNo.toUpperCase() || 'PENDING-BL',
+      driver_name: form.driverName || user?.name || 'Fleet Driver',
+      vehicle_no: form.vehicleNo.toUpperCase(),
+      container_no: form.containerNo.toUpperCase(),
+      bl_no: form.blNo.toUpperCase() || 'PENDING-BL',
       route: form.route,
       cargo: form.cargo,
       status: form.status,
-      expensesUsd: Number(form.expensesUsd) || 0,
-    };
-    setEntries([newEntry, ...entries]);
-    setShowAddModal(false);
-    setForm({
-      date: new Date().toISOString().slice(0, 10),
-      driverName: user?.name || '',
-      vehicleNo: '',
-      containerNo: '',
-      blNo: '',
-      route: '',
-      cargo: '',
-      expensesUsd: '120',
-      status: 'IN_TRANSIT',
+      expenses_usd: Number(form.expensesUsd) || 0,
+      currency: 'USD',
     });
+    if (created) {
+      setShowAddModal(false);
+      setForm({
+        date: new Date().toISOString().slice(0, 10),
+        driverName: user?.name || '',
+        vehicleNo: '',
+        containerNo: '',
+        blNo: '',
+        route: '',
+        cargo: '',
+        expensesUsd: '120',
+        status: 'IN_TRANSIT',
+      });
+      feedback.success('Driver trip saved.');
+      loadEntries();
+    } else {
+      feedback.error('Failed to save driver trip entry.');
+    }
+  };
+
+  const handleStatusChange = async (id, nextStatus) => {
+    const updated = await api.updateDriverEntry(id, { status: nextStatus });
+    if (updated) loadEntries();
+  };
+
+  const handleDeleteEntry = async (id) => {
+    const ok = await feedback.confirm({
+      title: 'Delete driver trip',
+      message: `Delete driver trip ${id}?`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
+    const deleted = await api.deleteDriverEntry(id);
+    if (deleted) {
+      feedback.success('Driver trip deleted.');
+      loadEntries();
+    }
   };
 
   const handleExportCsv = () => {
@@ -149,71 +165,35 @@ export default function DriverEntryView() {
 
   return (
     <div className="p-4 sm:p-6 space-y-5 max-w-full">
-      {/* Header Banner */}
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-lg font-extrabold text-slate-900 tracking-tight uppercase flex items-center space-x-2">
-            <Truck className="w-5 h-5 text-[var(--erp-primary)]" />
-            <span>Fleet &amp; Driver Haulage Entries</span>
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Track container haulage dispatches, gate-in logs, driver allowances, and port terminal transfers
-          </p>
-        </div>
-
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={handleExportCsv}
-            className="flex items-center space-x-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-bold shadow-xs"
-          >
-            <Download className="w-4 h-4" />
-            <span>EXPORT LOG</span>
-          </button>
-          {canCreate && (
-            <button
-              onClick={() => setShowAddModal(true)}
-              className="flex items-center space-x-1.5 px-4 py-2 rounded-lg bg-gradient-to-r from-[#0284C7] to-[#2563EB] hover:from-[#0369A1] hover:to-[#1D4ED8] text-white text-xs font-bold shadow-sm uppercase"
-            >
-              <Plus className="w-4 h-4" />
-              <span>NEW DRIVER ENTRY</span>
-            </button>
-          )}
-        </div>
-      </div>
+      {/* Header */}
+      <PageHeader
+        breadcrumbs={['Reports & Field', 'Driver Entry']}
+        title="Fleet & Driver Haulage"
+        subtitle="Track container haulage dispatches, gate-in logs, driver allowances, and port terminal transfers."
+        actions={
+          <>
+            <Button variant="secondary" icon={Download} onClick={handleExportCsv}>
+              Export Log
+            </Button>
+            {canCreate && (
+              <Button icon={Plus} onClick={() => setShowAddModal(true)}>
+                New Driver Entry
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-card flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase">Total Trips Logged</span>
-            <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">{filtered.length}</p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
-            <Truck className="w-5 h-5" />
-          </div>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-card flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase">Port Gate-In Delivered</span>
-            <p className="text-2xl font-black text-emerald-700 mt-1 tabular-nums">
-              {filtered.filter((x) => x.status === 'DELIVERED').length}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-emerald-50 text-sky-600 flex items-center justify-center">
-            <CheckCircle2 className="w-5 h-5" />
-          </div>
-        </div>
-        <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-card flex items-center justify-between">
-          <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase">Trip Expenses (USD)</span>
-            <p className="text-2xl font-black text-slate-900 mt-1 tabular-nums">
-              ${filtered.reduce((acc, x) => acc + (x.expensesUsd || 0), 0).toLocaleString()}
-            </p>
-          </div>
-          <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
-            <Clock className="w-5 h-5" />
-          </div>
-        </div>
+        <KpiCard label="Total Trips Logged" value={String(filtered.length)} icon={Truck} tone="primary" />
+        <KpiCard label="Port Gate-In Delivered" value={String(filtered.filter((x) => x.status === 'DELIVERED').length)} icon={CheckCircle2} tone="success" />
+        <KpiCard
+          label={`Trip Expenses (${displayCurrency})`}
+          value={formatInDisplay(filtered.reduce((acc, x) => acc + convert(x.expensesUsd || 0, x.currency || 'USD', displayCurrency), 0), displayCurrency)}
+          icon={Clock}
+          tone="warning"
+        />
       </div>
 
       {/* Filter & Table Card */}
@@ -257,12 +237,17 @@ export default function DriverEntryView() {
                 <th className="px-4 py-3">Driver &amp; Truck</th>
                 <th className="px-4 py-3">Container / BL</th>
                 <th className="px-4 py-3">Route &amp; Cargo</th>
-                <th className="px-4 py-3">Expense</th>
+                <th className="px-4 py-3">Expense ({displayCurrency})</th>
                 <th className="px-5 py-3">Status</th>
+                <th className="px-4 py-3 text-right">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((row) => (
+              {loading ? (
+                <tr><td colSpan={8} className="px-5 py-8 text-center text-slate-400">Loading driver trip entries...</td></tr>
+              ) : filtered.length === 0 ? (
+                <tr><td colSpan={8} className="px-5 py-8 text-center text-slate-400">No driver trip entries found.</td></tr>
+              ) : filtered.map((row) => (
                 <tr key={row.id} className="hover:bg-sky-50/30 transition-colors">
                   <td className="px-5 py-3.5 font-mono font-bold text-[#0284C7]">{row.id}</td>
                   <td className="px-4 py-3.5 text-slate-600 whitespace-nowrap">
@@ -295,11 +280,32 @@ export default function DriverEntryView() {
                     </div>
                     <div className="text-[11px] text-slate-500 mt-0.5">{row.cargo}</div>
                   </td>
-                  <td className="px-4 py-3.5 font-mono font-bold text-slate-800">${row.expensesUsd}</td>
+                  <td className="px-4 py-3.5 font-mono font-bold text-slate-800">
+                    {formatInDisplay(row.expensesUsd, row.currency || 'USD')}
+                  </td>
                   <td className="px-5 py-3.5">
                     <span className={`px-2.5 py-0.5 rounded-full border text-[10px] font-bold uppercase ${statusBadge(row.status)}`}>
                       {row.status.replace(/_/g, ' ')}
                     </span>
+                  </td>
+                  <td className="px-4 py-3.5 text-right space-x-1 whitespace-nowrap">
+                    {row.status !== 'DELIVERED' && hasPermission('DRIVERENTRIES_EDIT') && (
+                      <button
+                        onClick={() => handleStatusChange(row.id, 'DELIVERED')}
+                        className="px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded text-[10px] font-bold"
+                      >
+                        Deliver
+                      </button>
+                    )}
+                    {hasPermission('DRIVERENTRIES_DELETE') && (
+                      <button
+                        onClick={() => handleDeleteEntry(row.id)}
+                        title="Delete trip"
+                        className="p-1 text-rose-600 hover:bg-rose-50 rounded"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}

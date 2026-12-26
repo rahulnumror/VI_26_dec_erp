@@ -11,8 +11,12 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
+import { useCurrency } from '../../context/CurrencyContext';
+import { useFeedback } from '../ui';
 
 export default function BuyerAgingReportView() {
+  const { displayCurrency, baseCurrency, formatInDisplay } = useCurrency();
+  const feedback = useFeedback();
   const [data, setData] = useState({
     breakdown: [],
     summary: {
@@ -74,41 +78,55 @@ export default function BuyerAgingReportView() {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={async () => {
+            const res = await api.downloadPdf('/pdf/buyer-aging', `Buyer_Aging_${new Date().toISOString().slice(0, 10)}.pdf`);
+            if (!res.ok) feedback.error(res.error || 'Could not download Buyer Aging PDF');
+          }}
+          className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm"
+        >
+          Download PDF Report
+        </button>
+      </div>
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
-          <p className="text-xs font-semibold text-slate-500 uppercase">Total Receivables</p>
-          <h3 className="text-xl font-bold text-slate-900 mt-1">${(data.summary?.grandTotal || 0).toLocaleString()}</h3>
+          <p className="text-xs font-semibold text-slate-500 uppercase">Total Receivables ({displayCurrency})</p>
+          <h3 className="text-xl font-bold text-slate-900 mt-1">{formatInDisplay(data.summary?.grandTotal || 0, baseCurrency)}</h3>
           <p className="text-xs text-blue-700 mt-1">Across all trade accounts</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs font-semibold text-emerald-600 uppercase">Current (0-30 Days)</p>
-          <h3 className="text-xl font-bold text-emerald-600 mt-1">${(data.summary?.totalCurrent || 0).toLocaleString()}</h3>
+          <h3 className="text-xl font-bold text-emerald-600 mt-1">{formatInDisplay(data.summary?.totalCurrent || 0, baseCurrency)}</h3>
           <p className="text-xs text-emerald-700 mt-1">Within standard credit terms</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs font-semibold text-amber-600 uppercase">31 - 60 Days</p>
-          <h3 className="text-xl font-bold text-amber-600 mt-1">${(data.summary?.total30Days || 0).toLocaleString()}</h3>
+          <h3 className="text-xl font-bold text-amber-600 mt-1">{formatInDisplay(data.summary?.total30Days || 0, baseCurrency)}</h3>
           <p className="text-xs text-amber-700 mt-1">Follow-up reminder sent</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs font-semibold text-orange-600 uppercase">61 - 90 Days</p>
-          <h3 className="text-xl font-bold text-orange-600 mt-1">${(data.summary?.total60Days || 0).toLocaleString()}</h3>
+          <h3 className="text-xl font-bold text-orange-600 mt-1">{formatInDisplay(data.summary?.total60Days || 0, baseCurrency)}</h3>
           <p className="text-xs text-orange-700 mt-1">Escalated commercial alert</p>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
           <p className="text-xs font-semibold text-red-600 uppercase">90+ Days Overdue</p>
-          <h3 className="text-xl font-bold text-red-600 mt-1">${(data.summary?.total90Plus || 0).toLocaleString()}</h3>
+          <h3 className="text-xl font-bold text-red-600 mt-1">{formatInDisplay(data.summary?.total90Plus || 0, baseCurrency)}</h3>
           <p className="text-xs text-red-700 mt-1">Credit hold enforcement</p>
         </div>
       </div>
 
       {/* Table */}
       <DataTable
+        loading={loading}
+        onExport={exportCSV}
         columns={[
           {
             key: 'customer',
@@ -117,33 +135,33 @@ export default function BuyerAgingReportView() {
           },
           {
             key: 'current_usd',
-            header: '0 - 30 DAYS (CURRENT)',
+            header: `0 - 30 DAYS (${displayCurrency})`,
             align: 'right',
-            render: (val) => <span className="font-mono text-emerald-600 font-bold">${(val || 0).toLocaleString()}</span>
+            render: (val, b) => <span className="font-mono text-emerald-600 font-bold">{formatInDisplay(val || 0, b?.currency || baseCurrency)}</span>
           },
           {
             key: 'days_30',
-            header: '31 - 60 DAYS',
+            header: `31 - 60 DAYS (${displayCurrency})`,
             align: 'right',
-            render: (val) => <span className="font-mono text-amber-600 font-medium">${(val || 0).toLocaleString()}</span>
+            render: (val, b) => <span className="font-mono text-amber-600 font-medium">{formatInDisplay(val || 0, b?.currency || baseCurrency)}</span>
           },
           {
             key: 'days_60',
-            header: '61 - 90 DAYS',
+            header: `61 - 90 DAYS (${displayCurrency})`,
             align: 'right',
-            render: (val) => <span className="font-mono text-orange-600 font-semibold">${(val || 0).toLocaleString()}</span>
+            render: (val, b) => <span className="font-mono text-orange-600 font-semibold">{formatInDisplay(val || 0, b?.currency || baseCurrency)}</span>
           },
           {
             key: 'days_90_plus',
-            header: '90+ DAYS OVERDUE',
+            header: `90+ DAYS (${displayCurrency})`,
             align: 'right',
-            render: (val) => <span className="font-mono text-red-600 font-black">${(val || 0).toLocaleString()}</span>
+            render: (val, b) => <span className="font-mono text-red-600 font-black">{formatInDisplay(val || 0, b?.currency || baseCurrency)}</span>
           },
           {
             key: 'total',
-            header: 'TOTAL RECEIVABLES',
+            header: `TOTAL (${displayCurrency})`,
             align: 'right',
-            render: (val) => <span className="font-mono font-black text-slate-900">${(val || 0).toLocaleString()}</span>
+            render: (val, b) => <span className="font-mono font-black text-slate-900">{formatInDisplay(val || 0, b?.currency || baseCurrency)}</span>
           },
           {
             key: 'status',

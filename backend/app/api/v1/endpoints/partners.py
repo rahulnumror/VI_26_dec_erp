@@ -47,7 +47,7 @@ def update_partner(id: str, partner_in: PartnerCreate):
     updated = repo.update(id, partner_in.model_dump())
     return ApiResponse(message="Partner updated successfully", data=PartnerResponse(**updated))
 
-@router.delete("/{id}", response_model=ApiResponse[dict], dependencies=[Depends(require_permissions("EXPORTERS_DELETE", "PRODUCTSUPPLIERS_DELETE", "BROKERS_DELETE", "COMMON_MASTERS_ACCESS"))])
+@router.delete("/{id}", response_model=ApiResponse[dict], dependencies=[Depends(require_permissions("EXPORTERS_DELETE", "PRODUCTSUPPLIERS_DELETE", "BROKERS_DELETE", "ROLES_EDIT"))])
 def delete_partner(id: str):
     existing = repo.get_by_id(id)
     if not existing:

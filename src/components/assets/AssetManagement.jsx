@@ -17,12 +17,18 @@ import {
   Layers,
   DollarSign,
   TrendingDown,
-  Tag
+  Tag,
+  FileText
 } from 'lucide-react';
 import api from '../../services/api';
+import CustomFieldsPanel from '../common/CustomFieldsPanel';
 import DataTable from '../common/DataTable';
+import { useCurrency } from '../../context/CurrencyContext';
+import { useFeedback } from '../ui';
 
 export default function AssetManagement() {
+  const { displayCurrency, formatInDisplay, formatMoney } = useCurrency();
+  const feedback = useFeedback();
   const [activeSubTab, setActiveSubTab] = useState('assets'); // 'assets' | 'types'
   const [loading, setLoading] = useState(true);
   const [assets, setAssets] = useState([]);
@@ -196,7 +202,12 @@ export default function AssetManagement() {
   };
 
   const handleDeleteAsset = async (id, name) => {
-    if (!window.confirm(`Are you sure you want to delete asset '${name}'?`)) return;
+    const ok = await feedback.confirm({
+      title: 'Delete asset',
+      message: `Are you sure you want to delete asset '${name}'?`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     try {
       await api.deleteAsset(id);
       showToast(`Asset '${name}' deleted successfully.`);
@@ -225,7 +236,12 @@ export default function AssetManagement() {
   };
 
   const handleDeleteType = async (id, name) => {
-    if (!window.confirm(`Delete asset type '${name}'?`)) return;
+    const ok = await feedback.confirm({
+      title: 'Delete asset type',
+      message: `Delete asset type '${name}'?`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     try {
       const res = await api.deleteAssetType(id);
       if (res) {
@@ -299,9 +315,6 @@ export default function AssetManagement() {
           <div>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
               ASSET MANAGEMENT
-              <span className="text-xs px-2.5 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 border border-amber-200">
-                LIVE ERP REVERSE-ENGINEERED
-              </span>
             </h1>
             <p className="text-xs text-slate-500 mt-0.5">
               Enterprise fixed assets tracking, equipment lifecycle, branch allocations & depreciation registers.
@@ -371,9 +384,9 @@ export default function AssetManagement() {
             <DollarSign className="w-4 h-4 text-[#1E40AF]" />
           </div>
           <div className="text-2xl font-extrabold text-slate-900">
-            ${metrics.totalValuationUsd?.toLocaleString() || 0}
+            {formatInDisplay(metrics.totalValuationUsd || 0, 'USD')}
           </div>
-          <div className="text-[11px] text-slate-500 mt-1">Historical cost basis</div>
+          <div className="text-[11px] text-slate-500 mt-1">Historical cost ({displayCurrency})</div>
         </div>
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-sm">
@@ -389,6 +402,8 @@ export default function AssetManagement() {
       {/* ──────────────────── SUB-TAB 1: MANAGE ASSETS ──────────────────── */}
       {activeSubTab === 'assets' && (
         <DataTable
+          loading={loading}
+          onExport={handleExportCSV}
           columns={[
             {
               key: 'code',
@@ -458,9 +473,20 @@ export default function AssetManagement() {
             },
             {
               key: 'cost',
-              header: 'COST ($)',
+              header: `COST (${displayCurrency})`,
               align: 'right',
-              render: (val) => <span className="font-mono font-bold text-slate-900">${(val || 0).toLocaleString()}</span>
+              render: (val, a) => (
+                <div className="text-right">
+                  <span className="font-mono font-bold text-slate-900">
+                    {formatInDisplay(val || 0, a.currency || 'USD')}
+                  </span>
+                  {(a.currency || 'USD') !== displayCurrency && (
+                    <div className="text-[10px] font-mono text-slate-400">
+                      {formatMoney(val || 0, a.currency || 'USD')}
+                    </div>
+                  )}
+                </div>
+              )
             },
             {
               key: 'actions',
@@ -469,6 +495,19 @@ export default function AssetManagement() {
               align: 'center',
               render: (_, a) => (
                 <div className="flex items-center justify-center space-x-1.5">
+                  <button
+                    onClick={async () => {
+                      const res = await api.downloadPdf(
+                        `/pdf/asset-handover/${encodeURIComponent(a.id)}`,
+                        `Asset_Handover_${a.code || a.id}.pdf`
+                      );
+                      if (!res.ok) showToast(res.error || 'Failed to download handover PDF', true);
+                    }}
+                    title="Download Asset Handover PDF"
+                    className="p-1 text-emerald-700 hover:bg-emerald-100 rounded-md transition-all"
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                  </button>
                   <button
                     onClick={() => handleOpenEditModal(a)}
                     title="Edit Asset"
@@ -831,6 +870,10 @@ export default function AssetManagement() {
                   />
                 </div>
               </div>
+
+              {editingAsset?.id && (
+                <CustomFieldsPanel entityType="asset" entityId={editingAsset.id} />
+              )}
 
               {/* Modal Buttons */}
               <div className="flex items-center justify-end space-x-3 pt-4 border-t border-slate-200">

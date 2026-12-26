@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
+import { PageHeader, Button } from '../ui';
 
 const TABS = [
   { id: 'stock', label: 'Current Stock & Lots', icon: Boxes },
@@ -194,34 +195,21 @@ export default function WarehouseInventory({ initialTab = 'stock' }) {
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 w-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Warehouse className="w-7 h-7 text-blue-700" />
-            Warehouse & Inventory Management
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Track multi-hub commodity stocks, incoming receipts, dispatches, delivery notes, and damage shrinkage.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={exportCSV}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shadow-sm transition-colors"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            Export CSV
-          </button>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 shadow-sm transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Register Lot
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={['Import', 'Inventory']}
+        title="Warehouse & Inventory"
+        subtitle="Track multi-hub commodity stocks, incoming receipts, dispatches, delivery notes, and shrinkage."
+        actions={
+          <>
+            <Button variant="secondary" icon={Download} onClick={exportCSV}>
+              Export CSV
+            </Button>
+            <Button icon={Plus} onClick={() => setIsModalOpen(true)}>
+              Register Lot
+            </Button>
+          </>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

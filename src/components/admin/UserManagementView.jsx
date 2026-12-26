@@ -7,6 +7,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useFeedback } from '../ui';
 
 const DEPARTMENTS = [
   'Executive Management',
@@ -36,6 +37,7 @@ const ACTION_BADGE_COLORS = {
 
 export default function UserManagementView({ initialSubTab = 'permissions', onSwitchSuccess }) {
   const { user: currentUser, hasPermission, refreshProfile, switchUser } = useAuth();
+  const feedback = useFeedback();
 
   const resolveAllowedSubTab = useCallback((requested) => {
     const req = requested || 'permissions';
@@ -207,7 +209,12 @@ export default function UserManagementView({ initialSubTab = 'permissions', onSw
   };
 
   const handleDeletePermission = async (perm) => {
-    if (!window.confirm(`Delete permission "${perm.title}" (ID: ${perm.id})? This will also unassign it from any roles.`)) return;
+    const ok = await feedback.confirm({
+      title: 'Delete Permission',
+      message: `Delete permission "${perm.title}" (ID: ${perm.id})? This will also unassign it from any roles.`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     const res = await api.deletePermission(perm.id);
     if (!res.ok) {
       notify('error', res.error || 'Failed to delete permission.');
@@ -312,7 +319,12 @@ export default function UserManagementView({ initialSubTab = 'permissions', onSw
       notify('error', 'Root ADMIN role cannot be deleted.');
       return;
     }
-    if (!window.confirm(`Delete role "${role.title}" (ID: ${role.id})?`)) return;
+    const ok = await feedback.confirm({
+      title: 'Delete Role',
+      message: `Delete role "${role.title}" (ID: ${role.id})?`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     const res = await api.deleteRole(role.id);
     if (!res.ok) {
       notify('error', res.error || 'Failed to delete role.');
@@ -373,7 +385,12 @@ export default function UserManagementView({ initialSubTab = 'permissions', onSw
       notify('error', 'Root Executive Admin cannot be deleted.');
       return;
     }
-    if (!window.confirm(`Delete user "${u.name}" (${u.email})?`)) return;
+    const ok = await feedback.confirm({
+      title: 'Delete User',
+      message: `Delete user "${u.name}" (${u.email})?`,
+      confirmLabel: 'Delete',
+    });
+    if (!ok) return;
     const res = await api.deleteUser(u.id);
     if (res) {
       notify('success', `Deleted user ${u.name}.`);
@@ -389,6 +406,8 @@ export default function UserManagementView({ initialSubTab = 'permissions', onSw
     if (res?.success) {
       notify('success', `Switched active session to ${u.name} (${u.role})`);
       if (onSwitchSuccess) onSwitchSuccess(res.user);
+    } else {
+      notify('error', res?.message || 'Role switch denied: Administrator access required.');
     }
   };
 
@@ -1220,13 +1239,15 @@ export default function UserManagementView({ initialSubTab = 'permissions', onSw
                         </span>
                       </td>
                       <td className="px-5 py-3.5 text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          onClick={() => handleImpersonateUser(u)}
-                          title="Switch Session to Test This User's Role Access"
-                          className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[10px] font-bold transition"
-                        >
-                          Test Role
-                        </button>
+                        {currentUser && ['ADMIN', 'IV_ADMIN'].includes(String(currentUser.role || '').toUpperCase()) && (
+                          <button
+                            onClick={() => handleImpersonateUser(u)}
+                            title="Switch Session to Test This User's Role Access"
+                            className="px-2.5 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded text-[10px] font-bold transition"
+                          >
+                            Test Role
+                          </button>
+                        )}
                         {canEditUser && (
                           <button
                             onClick={() => { setEditingUser(u); setShowUserModal(true); }}

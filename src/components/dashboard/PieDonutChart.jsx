@@ -1,68 +1,57 @@
-import React, { useState } from 'react';
+import React, { useState, useId } from 'react';
 
-/**
- * Helper to convert polar coordinates to cartesian (x, y)
- */
-function polarToCartesian(centerX, centerY, radius, angleInDegrees) {
-  const angleInRadians = ((angleInDegrees - 90) * Math.PI) / 180.0;
-  return {
-    x: centerX + radius * Math.cos(angleInRadians),
-    y: centerY + radius * Math.sin(angleInRadians)
-  };
+function polarToCartesian(cx, cy, r, angleDeg) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180.0;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
 }
 
-/**
- * Creates SVG path definition for a donut or pie slice
- */
-function describeArc(x, y, radius, innerRadius, startAngle, endAngle) {
-  // If slice spans essentially 360 degrees
-  const angleDiff = endAngle - startAngle;
-  if (angleDiff >= 359.99) {
-    if (innerRadius > 0) {
+function describeDonutSlice(cx, cy, outerR, innerR, startAngle, endAngle) {
+  const span = endAngle - startAngle;
+  if (span >= 359.95) {
+    if (innerR > 0) {
       return [
-        `M ${x} ${y - radius}`,
-        `A ${radius} ${radius} 0 1 0 ${x} ${y + radius}`,
-        `A ${radius} ${radius} 0 1 0 ${x} ${y - radius}`,
-        `M ${x} ${y - innerRadius}`,
-        `A ${innerRadius} ${innerRadius} 0 1 1 ${x} ${y + innerRadius}`,
-        `A ${innerRadius} ${innerRadius} 0 1 1 ${x} ${y - innerRadius}`,
-        'Z'
-      ].join(' ');
-    } else {
-      return [
-        `M ${x} ${y - radius}`,
-        `A ${radius} ${radius} 0 1 0 ${x} ${y + radius}`,
-        `A ${radius} ${radius} 0 1 0 ${x} ${y - radius}`,
-        'Z'
+        `M ${cx} ${cy - outerR}`,
+        `A ${outerR} ${outerR} 0 1 1 ${cx} ${cy + outerR}`,
+        `A ${outerR} ${outerR} 0 1 1 ${cx} ${cy - outerR}`,
+        `M ${cx} ${cy - innerR}`,
+        `A ${innerR} ${innerR} 0 1 0 ${cx} ${cy + innerR}`,
+        `A ${innerR} ${innerR} 0 1 0 ${cx} ${cy - innerR}`,
+        'Z',
       ].join(' ');
     }
-  }
-
-  const start = polarToCartesian(x, y, radius, endAngle);
-  const end = polarToCartesian(x, y, radius, startAngle);
-  const largeArcFlag = angleDiff <= 180 ? '0' : '1';
-
-  if (innerRadius > 0) {
-    const innerStart = polarToCartesian(x, y, innerRadius, startAngle);
-    const innerEnd = polarToCartesian(x, y, innerRadius, endAngle);
-
     return [
-      `M ${end.x} ${end.y}`,
-      `A ${radius} ${radius} 0 ${largeArcFlag} 1 ${start.x} ${start.y}`,
-      `L ${innerStart.x} ${innerStart.y}`,
-      `A ${innerRadius} ${innerRadius} 0 ${largeArcFlag} 0 ${innerEnd.x} ${innerEnd.y}`,
-      'Z'
+      `M ${cx} ${cy - outerR}`,
+      `A ${outerR} ${outerR} 0 1 1 ${cx} ${cy + outerR}`,
+      `A ${outerR} ${outerR} 0 1 1 ${cx} ${cy - outerR}`,
+      'Z',
     ].join(' ');
   }
 
-  // Solid Pie
+  const outerStart = polarToCartesian(cx, cy, outerR, startAngle);
+  const outerEnd = polarToCartesian(cx, cy, outerR, endAngle);
+  const largeArc = span > 180 ? 1 : 0;
+
+  if (innerR > 0) {
+    const innerEnd = polarToCartesian(cx, cy, innerR, endAngle);
+    const innerStart = polarToCartesian(cx, cy, innerR, startAngle);
+    return [
+      `M ${outerStart.x.toFixed(3)} ${outerStart.y.toFixed(3)}`,
+      `A ${outerR} ${outerR} 0 ${largeArc} 1 ${outerEnd.x.toFixed(3)} ${outerEnd.y.toFixed(3)}`,
+      `L ${innerEnd.x.toFixed(3)} ${innerEnd.y.toFixed(3)}`,
+      `A ${innerR} ${innerR} 0 ${largeArc} 0 ${innerStart.x.toFixed(3)} ${innerStart.y.toFixed(3)}`,
+      'Z',
+    ].join(' ');
+  }
+
   return [
-    `M ${x} ${y}`,
-    `L ${end.x} ${end.y}`,
-    `A ${radius} ${radius} 0 ${largeArcFlag} 1 ${start.x} ${start.y}`,
-    'Z'
+    `M ${cx} ${cy}`,
+    `L ${outerStart.x.toFixed(3)} ${outerStart.y.toFixed(3)}`,
+    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${outerEnd.x.toFixed(3)} ${outerEnd.y.toFixed(3)}`,
+    'Z',
   ].join(' ');
 }
+
+const PALETTE = ['#0ea5e9', '#10b981', '#f59e0b', '#6366f1', '#f43f5e', '#06b6d4', '#a855f7', '#64748b'];
 
 export default function PieDonutChart({
   data = [],
@@ -73,177 +62,190 @@ export default function PieDonutChart({
   centerSub = '',
   currency = '',
   isDonut = true,
-  height = 320,
-  donutThickness = 38,
-  onSliceClick = null
+  donutThickness = 22,
+  onSliceClick = null,
+  onDetailsClick = null,
 }) {
   const [hoveredIdx, setHoveredIdx] = useState(null);
+  const filterId = useId();
 
-  // Compute total value
-  const totalValue = data.reduce((acc, item) => acc + (Number(item.value || item.count) || 0), 0);
+  const cleanData = (Array.isArray(data) ? data : []).filter((it) => (Number(it.value ?? it.count) || 0) > 0);
+  const totalValue = cleanData.reduce((acc, item) => acc + (Number(item.value ?? item.count) || 0), 0);
 
-  // Layout parameters for SVG
-  const size = 260;
+  const size = 180;
   const center = size / 2;
-  const outerRadius = 110;
-  const innerRadius = isDonut ? outerRadius - donutThickness : 0;
+  const outerRadius = 74;
+  const innerRadius = isDonut ? Math.max(26, outerRadius - donutThickness) : 0;
 
-  // Compute slice angles and offsets
-  let cumulativeAngle = 0;
-  const slices = data.map((item, index) => {
-    const rawVal = Number(item.value || item.count) || 0;
+  let cumulative = 0;
+  const slices = cleanData.map((item, idx) => {
+    const rawVal = Number(item.value ?? item.count) || 0;
     const percentage = totalValue > 0 ? (rawVal / totalValue) * 100 : 0;
-    const sliceAngle = totalValue > 0 ? (rawVal / totalValue) * 360 : 0;
-    const startAngle = cumulativeAngle;
-    const endAngle = cumulativeAngle + sliceAngle;
-    const midAngle = startAngle + sliceAngle / 2;
-    cumulativeAngle += sliceAngle;
-
+    const span = totalValue > 0 ? (rawVal / totalValue) * 360 : 0;
+    const startAngle = cumulative;
+    const endAngle = cumulative + span;
+    const midAngle = startAngle + span / 2;
+    cumulative += span;
     return {
       ...item,
-      index,
+      index: idx,
+      color: item.color || PALETTE[idx % PALETTE.length],
       rawVal,
       percentage,
       startAngle,
       endAngle,
-      midAngle
+      midAngle,
     };
   });
 
   const activeItem = hoveredIdx !== null ? slices[hoveredIdx] : null;
 
-  const formatVal = (val, isCurrency = false) => {
-    if (typeof val !== 'number') val = Number(val) || 0;
-    if (isCurrency || currency) {
-      const sym = currency || '$';
-      if (val >= 1_000_000) return `${sym}${(val / 1_000_000).toFixed(2)}M`;
-      if (val >= 1_000) return `${sym}${(val / 1_000).toFixed(1)}k`;
-      return `${sym}${val.toLocaleString()}`;
-    }
-    return val.toLocaleString();
+  const formatVal = (val) => {
+    const n = Number(val) || 0;
+    const sym = currency ? `${currency}` : '';
+    if (n >= 1_000_000_000) return `${sym}${(n / 1_000_000_000).toFixed(2)}B`;
+    if (n >= 1_000_000) return `${sym}${(n / 1_000_000).toFixed(2)}M`;
+    if (n >= 1_000) return `${sym}${(n / 1_000).toFixed(1)}k`;
+    if (currency) return `${sym}${n.toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+    return n.toLocaleString();
   };
 
   return (
-    <div className="flex flex-col h-full bg-white rounded-xl border border-slate-200/90 p-5 shadow-sm hover:shadow-md transition-shadow duration-200">
-      {/* Chart Header */}
-      <div className="flex items-start justify-between pb-3 mb-2 border-b border-slate-100">
-        <div>
-          <h3 className="text-sm font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <span>{title}</span>
+    <div className="erp-card erp-glow-hover flex flex-col h-full p-4 min-w-0 overflow-hidden relative">
+      {/* Subtle top glow accent */}
+      <span
+        className="absolute inset-x-0 top-0 h-[1.5px] opacity-60 pointer-events-none"
+        style={{
+          background: 'linear-gradient(90deg, transparent 0%, var(--erp-primary) 50%, transparent 100%)',
+        }}
+      />
+
+      {/* Header */}
+      <div className="flex items-start justify-between gap-2 pb-2.5 mb-2 border-b" style={{ borderColor: 'var(--erp-border)' }}>
+        <div className="min-w-0">
+          <h3 className="text-[13px] font-semibold tracking-tight truncate" style={{ color: 'var(--erp-text)' }}>
+            {title}
           </h3>
           {subtitle && (
-            <p className="text-[11px] text-slate-500 mt-0.5 font-medium">{subtitle}</p>
+            <p className="text-[11px] mt-0.5 truncate" style={{ color: 'var(--erp-text-muted)' }}>
+              {subtitle}
+            </p>
           )}
         </div>
         {totalValue > 0 && (
-          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-[#1E40AF] border border-blue-100">
-            {formatVal(totalValue, Boolean(currency))}
+          <span
+            style={{
+              backgroundColor: 'var(--erp-primary-soft)',
+              color: 'var(--erp-primary-text)',
+              boxShadow: '0 0 0 1px color-mix(in srgb, var(--erp-primary) 20%, transparent)',
+            }}
+            className="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full tabular-nums shrink-0"
+          >
+            {formatVal(totalValue)}
           </span>
         )}
       </div>
 
-      {/* Main Visual: SVG Pie/Donut + Interactive Legend */}
-      <div className="flex-1 flex flex-col md:flex-row items-center justify-center gap-6 py-2">
-        {/* SVG Container */}
-        <div className="relative shrink-0 flex items-center justify-center">
-          <svg 
-            width={size} 
-            height={size} 
-            viewBox={`0 0 ${size} ${size}`}
-            className="overflow-visible select-none drop-shadow-sm"
-          >
+      {/* Stacked Futuristic Ring + Data-Bar Legend */}
+      <div className="flex-1 flex flex-col items-center gap-3 min-w-0">
+        <div className="relative shrink-0 flex items-center justify-center w-[180px] h-[180px]">
+          {/* Subtle ambient radial halo behind ring */}
+          <div
+            className="absolute inset-5 rounded-full pointer-events-none opacity-30 blur-xl"
+            style={{
+              background: activeItem
+                ? activeItem.color
+                : 'radial-gradient(circle, var(--erp-primary) 0%, transparent 72%)',
+            }}
+          />
+
+          <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="relative z-10 select-none">
             <defs>
-              <filter id="sliceShadow" x="-20%" y="-20%" width="140%" height="140%">
-                <feDropShadow dx="0" dy="3" stdDeviation="4" floodOpacity="0.18" />
+              <filter id={filterId} x="-25%" y="-25%" width="150%" height="150%">
+                <feDropShadow dx="0" dy="0" stdDeviation="4" floodOpacity="0.45" />
               </filter>
             </defs>
 
-            {totalValue === 0 ? (
+            {/* Track ring */}
+            {isDonut && (
               <circle
                 cx={center}
                 cy={center}
-                r={outerRadius}
+                r={(outerRadius + innerRadius) / 2}
                 fill="none"
-                stroke="#E2E8F0"
-                strokeWidth={isDonut ? donutThickness : outerRadius}
+                stroke="var(--erp-border)"
+                strokeOpacity="0.4"
+                strokeWidth={donutThickness}
               />
-            ) : (
+            )}
+
+            {totalValue > 0 &&
               slices.map((slice) => {
                 const isHovered = hoveredIdx === slice.index;
-                const pathD = describeArc(
+                const pathD = describeDonutSlice(
                   center,
                   center,
-                  outerRadius,
+                  isHovered ? outerRadius + 3 : outerRadius,
                   innerRadius,
                   slice.startAngle,
                   slice.endAngle
                 );
-
-                // Small outward translation for hovered slice
-                let transform = '';
-                if (isHovered && slices.length > 1) {
-                  const rad = ((slice.midAngle - 90) * Math.PI) / 180.0;
-                  const dx = 6 * Math.cos(rad);
-                  const dy = 6 * Math.sin(rad);
-                  transform = `translate(${dx}, ${dy})`;
-                }
-
                 return (
                   <path
                     key={slice.index}
                     d={pathD}
-                    fill={slice.color || '#3B82F6'}
-                    transform={transform}
-                    filter={isHovered ? 'url(#sliceShadow)' : undefined}
+                    fill={slice.color}
+                    fillRule="evenodd"
+                    filter={isHovered ? `url(#${filterId})` : undefined}
                     className="cursor-pointer transition-all duration-200"
                     style={{
-                      opacity: hoveredIdx === null || isHovered ? 1 : 0.65,
-                      stroke: '#FFFFFF',
-                      strokeWidth: isHovered ? 2.5 : 1.5,
-                      strokeLinejoin: 'round'
+                      opacity: hoveredIdx === null || isHovered ? 1 : 0.38,
+                      stroke: 'var(--erp-surface)',
+                      strokeWidth: slices.length > 1 ? 2 : 0,
                     }}
                     onMouseEnter={() => setHoveredIdx(slice.index)}
                     onMouseLeave={() => setHoveredIdx(null)}
                     onClick={() => onSliceClick && onSliceClick(slice)}
                   />
                 );
-              })
-            )}
+              })}
 
-            {/* Inner Center Content in Donut Mode */}
             {isDonut && (
-              <g className="pointer-events-none text-center">
-                <circle
-                  cx={center}
-                  cy={center}
-                  r={innerRadius - 2}
-                  fill="#FFFFFF"
-                />
+              <g className="pointer-events-none">
                 {activeItem ? (
                   <>
                     <text
                       x={center}
-                      y={center - 10}
+                      y={center - 12}
                       textAnchor="middle"
-                      className="text-[12px] font-bold fill-slate-800"
+                      fontSize="9.5"
+                      fontWeight="600"
+                      fill="var(--erp-text-muted)"
                     >
-                      {activeItem.label.length > 18 ? `${activeItem.label.slice(0, 16)}...` : activeItem.label}
+                      {String(activeItem.label || '').length > 15
+                        ? `${String(activeItem.label).slice(0, 14)}…`
+                        : activeItem.label}
                     </text>
                     <text
                       x={center}
-                      y={center + 12}
+                      y={center + 9}
                       textAnchor="middle"
-                      className="text-[15px] font-extrabold fill-[#1E40AF]"
+                      fontSize={formatVal(activeItem.rawVal).length > 8 ? '12.5' : '15.5'}
+                      fontWeight="700"
+                      fill={activeItem.color}
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
                     >
-                      {formatVal(activeItem.rawVal, Boolean(currency))}
+                      {formatVal(activeItem.rawVal)}
                     </text>
                     <text
                       x={center}
-                      y={center + 27}
+                      y={center + 24}
                       textAnchor="middle"
-                      className="text-[11px] font-semibold fill-amber-600"
+                      fontSize="10"
+                      fontWeight="600"
+                      fill="var(--erp-text-muted)"
                     >
-                      {activeItem.percentage.toFixed(1)}% Share
+                      {activeItem.percentage.toFixed(1)}% share
                     </text>
                   </>
                 ) : (
@@ -252,24 +254,32 @@ export default function PieDonutChart({
                       x={center}
                       y={center - 12}
                       textAnchor="middle"
-                      className="text-[10px] font-bold tracking-wider uppercase fill-slate-400"
+                      fontSize="9"
+                      fontWeight="700"
+                      fill="var(--erp-text-muted)"
+                      letterSpacing="0.09em"
                     >
-                      {centerLabel || 'TOTAL'}
+                      {(centerLabel || 'TOTAL').toUpperCase()}
                     </text>
                     <text
                       x={center}
-                      y={center + 10}
+                      y={center + 9}
                       textAnchor="middle"
-                      className="text-[17px] font-extrabold fill-slate-900 tracking-tight"
+                      fontSize={String(centerValue || formatVal(totalValue)).length > 9 ? '12' : '16'}
+                      fontWeight="700"
+                      fill="var(--erp-text)"
+                      style={{ fontVariantNumeric: 'tabular-nums' }}
                     >
-                      {centerValue || formatVal(totalValue, Boolean(currency))}
+                      {centerValue || formatVal(totalValue)}
                     </text>
                     {centerSub && (
                       <text
                         x={center}
-                        y={center + 26}
+                        y={center + 24}
                         textAnchor="middle"
-                        className="text-[10px] font-medium fill-slate-500"
+                        fontSize="10"
+                        fontWeight="500"
+                        fill="var(--erp-text-muted)"
                       >
                         {centerSub}
                       </text>
@@ -281,68 +291,92 @@ export default function PieDonutChart({
           </svg>
         </div>
 
-        {/* Legend & Breakdown List */}
-        <div className="w-full md:w-56 space-y-2 max-h-56 overflow-y-auto pr-1 text-xs">
-          {slices.map((slice) => {
-            const isHovered = hoveredIdx === slice.index;
-            return (
-              <div
-                key={slice.index}
-                onMouseEnter={() => setHoveredIdx(slice.index)}
-                onMouseLeave={() => setHoveredIdx(null)}
-                onClick={() => onSliceClick && onSliceClick(slice)}
-                className={`flex items-center justify-between p-1.5 rounded-lg transition-all cursor-pointer border ${
-                  isHovered 
-                    ? 'bg-blue-50/80 border-blue-200 shadow-xs' 
-                    : 'hover:bg-slate-50 border-transparent'
-                }`}
-              >
-                <div className="flex items-center space-x-2 min-w-0 pr-1">
+        {/* Futuristic Inline-Bar Legend */}
+        {slices.length === 0 ? (
+          <p className="text-[11px] py-3" style={{ color: 'var(--erp-text-muted)' }}>
+            No data available
+          </p>
+        ) : (
+          <div className="w-full space-y-1.5 max-h-44 overflow-y-auto pr-0.5 text-[11.5px]">
+            {slices.map((slice) => {
+              const isHovered = hoveredIdx === slice.index;
+              return (
+                <button
+                  key={slice.index}
+                  type="button"
+                  onMouseEnter={() => setHoveredIdx(slice.index)}
+                  onMouseLeave={() => setHoveredIdx(null)}
+                  onClick={() => onSliceClick && onSliceClick(slice)}
+                  style={{
+                    borderColor: isHovered ? `color-mix(in srgb, ${slice.color} 45%, transparent)` : 'transparent',
+                    color: 'var(--erp-text)',
+                  }}
+                  className="relative overflow-hidden w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[7px] border transition-all text-left"
+                >
+                  {/* Proportional inline fill bar */}
                   <span
-                    className="w-2.5 h-2.5 rounded-sm shrink-0 transition-transform"
-                    style={{ 
+                    className="absolute inset-y-0 left-0 pointer-events-none transition-all duration-300"
+                    style={{
+                      width: `${Math.max(4, slice.percentage)}%`,
                       backgroundColor: slice.color,
-                      transform: isHovered ? 'scale(1.25)' : 'scale(1)'
+                      opacity: isHovered ? 0.16 : 0.08,
                     }}
                   />
-                  <span 
-                    className={`truncate font-medium ${
-                      isHovered ? 'text-blue-900 font-semibold' : 'text-slate-700'
-                    }`}
-                    title={slice.label}
-                  >
-                    {slice.label}
+                  <span className="relative z-10 flex items-center gap-2 min-w-0">
+                    <span
+                      className="w-2 h-2 rounded-full shrink-0"
+                      style={{
+                        backgroundColor: slice.color,
+                        boxShadow: `0 0 6px ${slice.color}`,
+                      }}
+                    />
+                    <span className="truncate font-medium" title={slice.label}>
+                      {slice.label}
+                    </span>
                   </span>
-                </div>
-
-                <div className="flex items-center space-x-2 shrink-0">
-                  <span className="font-bold text-slate-800 text-[11px]">
-                    {formatVal(slice.rawVal, Boolean(currency))}
+                  <span className="relative z-10 flex items-center gap-1.5 shrink-0 tabular-nums">
+                    <span className="font-semibold text-[11px]">{formatVal(slice.rawVal)}</span>
+                    <span
+                      style={{
+                        backgroundColor: isHovered ? slice.color : 'var(--erp-neutral-soft)',
+                        color: isHovered ? '#ffffff' : 'var(--erp-text-muted)',
+                      }}
+                      className="text-[10px] font-semibold px-1.5 py-0.2 rounded-full min-w-[40px] text-center"
+                    >
+                      {slice.percentage.toFixed(1)}%
+                    </span>
                   </span>
-                  <span className={`text-[10px] font-semibold px-1.5 py-0.2 rounded ${
-                    isHovered ? 'bg-[#1E40AF] text-white' : 'bg-slate-100 text-slate-600'
-                  }`}>
-                    {slice.percentage.toFixed(1)}%
-                  </span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
-      {/* Footer Insight / Callout */}
-      {slices.length > 0 && (
-        <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-          <span className="truncate">
-            <strong className="text-slate-700">Top Component:</strong>{' '}
-            {slices[0]?.label} ({slices[0]?.percentage.toFixed(1)}%)
-          </span>
-          <span className="font-semibold text-blue-600 hover:text-blue-800 cursor-pointer shrink-0 ml-2">
-            Details →
-          </span>
-        </div>
-      )}
+      {/* Footer Insight */}
+      {slices.length > 0 && (() => {
+        const topSlice = [...slices].sort((a, b) => b.rawVal - a.rawVal)[0] || slices[0];
+        return (
+          <div
+            className="mt-3 pt-2.5 border-t flex items-center justify-between gap-2 text-[11px]"
+            style={{ borderColor: 'var(--erp-border)', color: 'var(--erp-text-muted)' }}
+          >
+            <span className="truncate">
+              Top: <strong style={{ color: 'var(--erp-text)' }}>{topSlice.label}</strong> ({topSlice.percentage.toFixed(1)}%)
+            </span>
+            {onDetailsClick && (
+              <button
+                type="button"
+                onClick={onDetailsClick}
+                className="font-semibold hover:underline shrink-0"
+                style={{ color: 'var(--erp-primary)' }}
+              >
+                Explore →
+              </button>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

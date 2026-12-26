@@ -1,6 +1,9 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { X, Users, ShieldCheck, Truck, Plus } from 'lucide-react';
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
+import CustomFieldsPanel from '../common/CustomFieldsPanel';
+import { PageHeader, KpiCard, Button } from '../ui';
 
 const FALLBACK_PARTNERS = [
   { id: 'P-001', name: 'Al Rawdah Trading LLC', type: 'BUYER', country: 'UAE', tier: 'TIER_1', kyc_status: 'VERIFIED', payment_terms: 'LC 90 Days', credit_limit: '$500,000', email: 'trade@alrawdah.ae', phone: '+971-4-3221100' },
@@ -109,7 +112,23 @@ export default function PartnersView({ defaultType = 'ALL' }) {
     setShowModal(true);
   };
 
-  const closeModal = () => { setShowModal(false); setEditTarget(null); setForm(EMPTY_FORM); };
+  const closeModal = useCallback(() => {
+    setShowModal(false);
+    setEditTarget(null);
+    setForm(EMPTY_FORM);
+  }, []);
+
+  useEffect(() => {
+    if (!showModal && !deleteTarget) return;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        if (deleteTarget) setDeleteTarget(null);
+        else if (showModal) closeModal();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showModal, deleteTarget, closeModal]);
 
   const handleFormChange = (e) => setForm(f => ({ ...f, [e.target.name]: e.target.value }));
 
@@ -122,7 +141,7 @@ export default function PartnersView({ defaultType = 'ALL' }) {
     setSaving(true);
     try {
       if (editTarget) {
-        const res = await api._request('PUT', `/partners/${editTarget.id}`, form);
+        const res = await api.updatePartner(editTarget.id, form);
         if (res !== null) { notify('success', 'Partner updated successfully.'); }
         else { notify('error', 'Failed to update partner.'); }
       } else {
@@ -143,7 +162,7 @@ export default function PartnersView({ defaultType = 'ALL' }) {
     if (!deleteTarget) return;
     setDeleting(true);
     try {
-      const res = await api._request('DELETE', `/partners/${deleteTarget.id}`);
+      const res = await api.deletePartner(deleteTarget.id);
       if (res !== null) { notify('success', `Partner "${deleteTarget.name}" deleted.`); }
       else { notify('error', 'Failed to delete partner.'); }
       setDeleteTarget(null);
@@ -166,36 +185,43 @@ export default function PartnersView({ defaultType = 'ALL' }) {
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900">Partners</h1>
-          <p className="text-xs text-slate-500 mt-0.5">Manage buyers, suppliers, and brokers</p>
-        </div>
-        <button
-          onClick={openAddModal}
-          className="px-4 py-2 bg-[#1E40AF] text-white rounded-md text-xs font-semibold uppercase tracking-wider hover:bg-blue-800 shadow-sm flex items-center gap-2"
-        >
-          <span>+</span> Add Partner
-        </button>
-      </div>
+      <PageHeader
+        breadcrumbs={['Master', 'Partners']}
+        title="Partners"
+        subtitle="Manage global buyers, certified suppliers, and trade brokers."
+        actions={
+          <Button icon={Plus} onClick={openAddModal}>
+            Add Partner
+          </Button>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-5">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Partners</p>
-          <p className="text-3xl font-black text-slate-900 mt-1">{loading ? <span className="animate-pulse bg-slate-100 rounded h-8 w-16 inline-block" /> : totalPartners}</p>
-          <p className="text-xs text-slate-400 mt-1">All registered partners</p>
-        </div>
-        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-5">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Verified Buyers</p>
-          <p className="text-3xl font-black text-blue-700 mt-1">{loading ? <span className="animate-pulse bg-slate-100 rounded h-8 w-16 inline-block" /> : verifiedBuyers}</p>
-          <p className="text-xs text-slate-400 mt-1">KYC-verified buyer accounts</p>
-        </div>
-        <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-card p-5">
-          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Active Suppliers</p>
-          <p className="text-3xl font-black text-amber-600 mt-1">{loading ? <span className="animate-pulse bg-slate-100 rounded h-8 w-16 inline-block" /> : activeSuppliers}</p>
-          <p className="text-xs text-slate-400 mt-1">Active supplier accounts</p>
-        </div>
+        <KpiCard
+          label="Total Partners"
+          value={loading ? '—' : String(totalPartners)}
+          subtext="All registered accounts"
+          icon={Users}
+          tone="primary"
+          onClick={() => setActiveTab('ALL')}
+        />
+        <KpiCard
+          label="Verified Buyers"
+          value={loading ? '—' : String(verifiedBuyers)}
+          subtext="KYC-verified buyer accounts"
+          icon={ShieldCheck}
+          tone="success"
+          onClick={() => setActiveTab('BUYER')}
+        />
+        <KpiCard
+          label="Active Suppliers"
+          value={loading ? '—' : String(activeSuppliers)}
+          subtext="Registered sourcing partners"
+          icon={Truck}
+          tone="warning"
+          onClick={() => setActiveTab('SUPPLIER')}
+        />
       </div>
 
       {/* Partner Registry Table */}
@@ -284,8 +310,6 @@ export default function PartnersView({ defaultType = 'ALL' }) {
         data={partners}
         title="Partners_Directory"
         searchPlaceholder="Search partner name, country, terms, email..."
-        onAdd={openAddModal}
-        addLabel="+ Add Partner"
         actions={
           <div className="flex gap-1">
             {TYPE_TABS.map(tab => (
@@ -304,11 +328,24 @@ export default function PartnersView({ defaultType = 'ALL' }) {
 
       {/* Add / Edit Modal */}
       {showModal && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={closeModal}
+        >
+          <div
+            className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xl max-w-lg w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="flex items-center justify-between">
               <h2 className="text-base font-bold text-slate-900">{editTarget ? 'Edit Partner' : 'Add New Partner'}</h2>
-              <button onClick={closeModal} className="text-slate-400 hover:text-slate-600 text-lg font-bold">×</button>
+              <button
+                type="button"
+                onClick={closeModal}
+                aria-label="Close modal"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
             <form onSubmit={handleSubmit} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
@@ -376,6 +413,9 @@ export default function PartnersView({ defaultType = 'ALL' }) {
                     className="w-full bg-white border border-[#E2E8F0] rounded-md px-3 py-2 text-xs focus:outline-none focus:border-[#1E40AF] font-medium" />
                 </div>
               </div>
+              {editTarget?.id && (
+                <CustomFieldsPanel entityType="partner" entityId={editTarget.id} />
+              )}
               <div className="flex justify-end gap-3 pt-2">
                 <button type="button" onClick={closeModal}
                   className="px-4 py-2 border border-[#E2E8F0] rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-50">
@@ -394,9 +434,25 @@ export default function PartnersView({ defaultType = 'ALL' }) {
 
       {/* Delete Confirm Modal */}
       {deleteTarget && (
-        <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xl max-w-sm w-full p-6 space-y-4">
-            <h2 className="text-base font-bold text-slate-900">Confirm Delete</h2>
+        <div
+          className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          onClick={() => setDeleteTarget(null)}
+        >
+          <div
+            className="bg-white rounded-xl border border-[#E2E8F0] shadow-2xl max-w-sm w-full p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-bold text-slate-900">Confirm Delete</h2>
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                aria-label="Close modal"
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
             <p className="text-xs text-slate-600">
               Are you sure you want to delete <span className="font-bold text-slate-900">"{deleteTarget.name}"</span>? This action cannot be undone.
             </p>

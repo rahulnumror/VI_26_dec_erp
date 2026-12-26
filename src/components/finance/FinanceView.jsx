@@ -10,6 +10,13 @@ import DataTable from '../common/DataTable';
 import DebitCreditNotesView from './DebitCreditNotesView';
 import BuyerAgingReportView from './BuyerAgingReportView';
 import OrderExecutionModal from '../operations/OrderExecutionModal';
+import { useCurrency } from '../../context/CurrencyContext';
+import LinkedDocsBar from '../common/LinkedDocsBar';
+import AttachmentsPanel from '../common/AttachmentsPanel';
+import CustomFieldsPanel from '../common/CustomFieldsPanel';
+import EnterpriseControlsView from './EnterpriseControlsView';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { Tabs, KpiCard, useFeedback, SkeletonRows } from '../ui';
 
 
 const STATUS_COLORS = {
@@ -289,34 +296,17 @@ export default function FinanceView({ initialSubTab = 'dashboard' }) {
     { id: 'buyer_aging', label: 'Buyer Aging Report', icon: TrendingUp },
     { id: 'general_ledger', label: 'Chart of Accounts & GL', icon: BookOpen },
     { id: 'payments', label: 'Payment Entries', icon: CreditCard },
+    { id: 'controls', label: 'Controls & Analytics', icon: BarChart2 },
   ];
 
   return (
     <div className="p-4 sm:p-6 space-y-6 w-full max-w-full min-w-0">
       {/* Sub-Navigation */}
-      <div className="flex items-center space-x-1 bg-white rounded-xl shadow-sm border border-slate-200 p-1.5 flex-wrap gap-y-1 overflow-x-auto">
-        {subTabs.map(tab => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveSubTab(tab.id)}
-              className={`flex items-center space-x-2 px-4 py-2.5 rounded-lg text-xs font-semibold transition-all ${
-                activeSubTab === tab.id
-                  ? 'bg-[#1E40AF] text-white shadow-sm'
-                  : 'text-slate-500 hover:bg-slate-50 hover:text-[#1E40AF]'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
+      <Tabs tabs={subTabs} activeTab={activeSubTab} onChange={setActiveSubTab} variant="underline" />
 
       {loading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="w-10 h-10 border-4 border-[#1E40AF] border-t-transparent rounded-full animate-spin" />
+        <div className="erp-card p-2">
+          <SkeletonRows rows={8} cols={6} />
         </div>
       ) : (
         <>
@@ -328,6 +318,8 @@ export default function FinanceView({ initialSubTab = 'dashboard' }) {
               onNavigate={setActiveSubTab}
             />
           )}
+
+          {activeSubTab === 'controls' && <EnterpriseControlsView />}
 
           {activeSubTab === 'sales_orders' && (
             <SalesOrderList
@@ -457,41 +449,48 @@ export default function FinanceView({ initialSubTab = 'dashboard' }) {
 // ═══════════════════════════════════════════════════════════
 
 function FinanceDashboard({ summary, accounts, invoices, onNavigate }) {
+  const { baseCurrency, displayCurrency, convert, formatInDisplay } = useCurrency();
   if (!summary) return null;
 
   const kpis = [
-    { label: 'Total Sales Revenue', value: `$${(summary.total_revenue || 0).toLocaleString()}`, icon: TrendingUp, color: 'text-emerald-600', bg: 'bg-emerald-50' },
-    { label: 'Accounts Receivable (AR)', value: `$${(summary.total_receivable || 0).toLocaleString()}`, icon: DollarSign, color: 'text-[#D97706]', bg: 'bg-amber-50' },
-    { label: 'Total Invoices', value: summary.total_invoices, icon: Receipt, color: 'text-[#1E40AF]', bg: 'bg-blue-50' },
-    { label: 'Realized Collections', value: `$${(summary.payments_received || 0).toLocaleString()}`, icon: CheckCircle, color: 'text-indigo-600', bg: 'bg-indigo-50' },
-    { label: 'Active Sales Orders', value: summary.total_sales_orders, icon: FileText, color: 'text-purple-600', bg: 'bg-purple-50' },
-    { label: 'Chart of Accounts', value: accounts.length, icon: BookOpen, color: 'text-slate-600', bg: 'bg-slate-100' },
+    { label: 'Total Sales Revenue', value: formatInDisplay(summary.total_revenue || 0, baseCurrency), icon: TrendingUp, tone: 'success', nav: 'invoices' },
+    { label: 'Accounts Receivable', value: formatInDisplay(summary.total_receivable || 0, baseCurrency), icon: DollarSign, tone: 'warning', nav: 'buyer_aging' },
+    { label: 'Total Invoices', value: String(summary.total_invoices ?? 0), icon: Receipt, tone: 'primary', nav: 'invoices' },
+    { label: 'Realized Collections', value: formatInDisplay(summary.payments_received || 0, baseCurrency), icon: CheckCircle, tone: 'info', nav: 'payments' },
+    { label: 'Active Sales Orders', value: String(summary.total_sales_orders ?? 0), icon: FileText, tone: 'primary', nav: 'sales_orders' },
+    { label: 'Chart of Accounts', value: String(accounts.length), icon: BookOpen, tone: 'neutral', nav: 'general_ledger' },
   ];
 
-  // CoA Summary by root type
+  // CoA Summary by root type (exclude group accounts to avoid double-counting children; convert to display currency)
   const typeBalances = { Asset: 0, Liability: 0, Equity: 0, Income: 0, Expense: 0 };
+  const pluralLabels = {
+    Asset: 'Total Assets',
+    Liability: 'Total Liabilities',
+    Equity: 'Total Equities',
+    Income: 'Total Income',
+    Expense: 'Total Expenses',
+  };
   accounts.forEach(acc => {
+    if (acc.is_group) return;
     if (typeBalances[acc.account_type] !== undefined) {
-      typeBalances[acc.account_type] += acc.balance || 0;
+      typeBalances[acc.account_type] += convert(Number(acc.balance) || 0, acc.currency || 'USD', displayCurrency);
     }
   });
 
   return (
     <div className="space-y-6">
       {/* Top Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        {kpis.map((kpi, idx) => {
-          const Icon = kpi.icon;
-          return (
-            <div key={idx} className="bg-white rounded-xl border border-slate-200 p-4 shadow-sm hover:shadow-md transition">
-              <div className={`w-10 h-10 rounded-lg ${kpi.bg} flex items-center justify-center mb-3`}>
-                <Icon className={`w-5 h-5 ${kpi.color}`} />
-              </div>
-              <p className="text-2xl font-bold text-slate-800">{kpi.value}</p>
-              <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mt-1">{kpi.label}</p>
-            </div>
-          );
-        })}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {kpis.map((kpi) => (
+          <KpiCard
+            key={kpi.label}
+            label={kpi.label}
+            value={kpi.value}
+            icon={kpi.icon}
+            tone={kpi.tone}
+            onClick={() => onNavigate(kpi.nav)}
+          />
+        ))}
       </div>
 
       {/* Main Grid: CoA Breakdown & AR Aging */}
@@ -514,9 +513,9 @@ function FinanceDashboard({ summary, accounts, invoices, onNavigate }) {
                   <span className={`text-[10px] font-bold px-2 py-0.5 rounded border ${ACCOUNT_TYPE_COLORS[type]}`}>
                     {type}
                   </span>
-                  <span className="text-xs font-semibold text-slate-700">Total {type}s</span>
+                  <span className="text-xs font-semibold text-slate-700">{pluralLabels[type] || `Total ${type}`}</span>
                 </div>
-                <span className="text-xs font-bold text-slate-800">${bal.toLocaleString()}</span>
+                <span className="text-xs font-bold text-slate-800 tabular-nums">{formatInDisplay(bal, displayCurrency)}</span>
               </div>
             ))}
           </div>
@@ -541,7 +540,7 @@ function FinanceDashboard({ summary, accounts, invoices, onNavigate }) {
                   <p className="text-[10px] text-slate-500">{inv.customer_name} • Due: {inv.due_date}</p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs font-bold text-slate-800">${(inv.grand_total || 0).toLocaleString()}</p>
+                  <p className="text-xs font-bold text-slate-800">{formatInDisplay(inv.grand_total || 0, inv.currency || 'USD')}</p>
                   <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${STATUS_COLORS[inv.status] || 'bg-slate-100'}`}>
                     {inv.status}
                   </span>
@@ -564,6 +563,7 @@ function FinanceDashboard({ summary, accounts, invoices, onNavigate }) {
 // ═══════════════════════════════════════════════════════════
 
 function SalesOrderList({ orders, onSelect, onStatusUpdate, onCreateNew, onViewPdf, onViewOrderDetails, onExportCsv }) {
+  const { displayCurrency, formatInDisplay, formatMoney } = useCurrency();
   const [filter, setFilter] = useState('ALL');
   const statuses = ['ALL', 'DRAFT', 'CONFIRMED', 'PARTIALLY_DELIVERED', 'FULLY_DELIVERED', 'INVOICED', 'PARTIALLY_PAID', 'PAID', 'CLOSED', 'CANCELLED'];
 
@@ -605,15 +605,22 @@ function SalesOrderList({ orders, onSelect, onStatusUpdate, onCreateNew, onViewP
     },
     {
       key: 'grand_total',
-      header: 'TOTAL (USD)',
+      header: `TOTAL (${displayCurrency})`,
       align: 'right',
-      render: (val) => <span className="font-mono font-bold text-slate-800 text-xs">${(val || 0).toLocaleString()}</span>
+      render: (val, so) => (
+        <div className="text-right">
+          <span className="font-mono font-bold text-slate-800 text-xs">{formatInDisplay(val || 0, so.currency || 'USD')}</span>
+          {(so.currency || 'USD') !== displayCurrency && (
+            <div className="text-[10px] font-mono text-slate-400">{formatMoney(val || 0, so.currency || 'USD')}</div>
+          )}
+        </div>
+      )
     },
     {
       key: 'outstanding_amount',
-      header: 'BALANCE DUE',
+      header: `BALANCE DUE (${displayCurrency})`,
       align: 'right',
-      render: (val) => <span className="font-mono font-bold text-amber-600 text-xs">${(val || 0).toLocaleString()}</span>
+      render: (val, so) => <span className="font-mono font-bold text-amber-600 text-xs">{formatInDisplay(val || 0, so.currency || 'USD')}</span>
     },
     {
       key: 'status',
@@ -855,6 +862,7 @@ function SalesOrderList({ orders, onSelect, onStatusUpdate, onCreateNew, onViewP
 // ═══════════════════════════════════════════════════════════
 
 function InvoiceList({ invoices, salesOrders, onCreateNew, onViewPdf, onExportCsv }) {
+  const { displayCurrency, formatInDisplay, formatMoney } = useCurrency();
   const columns = [
     {
       key: 'invoice_number',
@@ -883,21 +891,28 @@ function InvoiceList({ invoices, salesOrders, onCreateNew, onViewPdf, onExportCs
     },
     {
       key: 'grand_total',
-      header: 'TOTAL (USD)',
+      header: `TOTAL (${displayCurrency})`,
       align: 'right',
-      render: (val) => <span className="font-mono font-bold text-slate-800 text-xs">${(val || 0).toLocaleString()}</span>
+      render: (val, inv) => (
+        <div className="text-right">
+          <span className="font-mono font-bold text-slate-800 text-xs">{formatInDisplay(val || 0, inv.currency || 'USD')}</span>
+          {(inv.currency || 'USD') !== displayCurrency && (
+            <div className="text-[10px] font-mono text-slate-400">{formatMoney(val || 0, inv.currency || 'USD')}</div>
+          )}
+        </div>
+      )
     },
     {
       key: 'paid_amount',
-      header: 'PAID AMOUNT',
+      header: `PAID (${displayCurrency})`,
       align: 'right',
-      render: (val) => <span className="font-mono font-semibold text-emerald-600 text-xs">${(val || 0).toLocaleString()}</span>
+      render: (val, inv) => <span className="font-mono font-semibold text-emerald-600 text-xs">{formatInDisplay(val || 0, inv.currency || 'USD')}</span>
     },
     {
       key: 'outstanding_amount',
-      header: 'BALANCE DUE',
+      header: `BALANCE DUE (${displayCurrency})`,
       align: 'right',
-      render: (val) => <span className="font-mono font-bold text-amber-600 text-xs">${(val || 0).toLocaleString()}</span>
+      render: (val, inv) => <span className="font-mono font-bold text-amber-600 text-xs">{formatInDisplay(val || 0, inv.currency || 'USD')}</span>
     },
     {
       key: 'status',
@@ -947,6 +962,7 @@ function InvoiceList({ invoices, salesOrders, onCreateNew, onViewPdf, onExportCs
 // ═══════════════════════════════════════════════════════════
 
 function GeneralLedgerView({ accounts, journalEntries, onAddAccount }) {
+  const { displayCurrency, formatInDisplay } = useCurrency();
   const [activeTab, setActiveTab] = useState('coa');
   const [typeFilter, setTypeFilter] = useState('ALL');
 
@@ -986,9 +1002,9 @@ function GeneralLedgerView({ accounts, journalEntries, onAddAccount }) {
     },
     {
       key: 'balance',
-      header: 'BALANCE (USD)',
+      header: `BALANCE (${displayCurrency})`,
       align: 'right',
-      render: (val) => <span className="font-mono font-bold text-slate-800 text-xs">${(val || 0).toLocaleString()}</span>
+      render: (val, acc) => <span className="font-mono font-bold text-slate-800 text-xs">{formatInDisplay(val || 0, acc.currency || 'USD')}</span>
     },
     {
       key: 'status',
@@ -1026,15 +1042,15 @@ function GeneralLedgerView({ accounts, journalEntries, onAddAccount }) {
     },
     {
       key: 'debit',
-      header: 'DEBIT (USD)',
+      header: `DEBIT (${displayCurrency})`,
       align: 'right',
-      render: (val) => val > 0 ? <span className="font-mono font-bold text-emerald-600 text-xs">${val.toLocaleString()}</span> : '—'
+      render: (val, je) => val > 0 ? <span className="font-mono font-bold text-emerald-600 text-xs">{formatInDisplay(val, je.currency || 'USD')}</span> : '—'
     },
     {
       key: 'credit',
-      header: 'CREDIT (USD)',
+      header: `CREDIT (${displayCurrency})`,
       align: 'right',
-      render: (val) => val > 0 ? <span className="font-mono font-bold text-rose-600 text-xs">${val.toLocaleString()}</span> : '—'
+      render: (val, je) => val > 0 ? <span className="font-mono font-bold text-rose-600 text-xs">{formatInDisplay(val, je.currency || 'USD')}</span> : '—'
     },
     {
       key: 'narration',
@@ -1799,10 +1815,11 @@ function CreateInvoiceModal({ salesOrders, onClose, onSubmit }) {
 
 
 function RecordPaymentModal({ invoices, onClose, onSubmit }) {
+  const { currencies, baseCurrency, formatMoney } = useCurrency();
   const [form, setForm] = useState({
     payment_type: 'RECEIVE', party_type: 'Customer', party_name: '',
     payment_date: new Date().toISOString().split('T')[0], mode_of_payment: 'TT Wire',
-    paid_amount: 0, reference_no: '', bank_account: 'HDFC Bank - Export Account',
+    paid_amount: 0, currency: baseCurrency || 'USD', reference_no: '', bank_account: '',
     allocated_to_invoice: '', allocated_invoice_number: ''
   });
 
@@ -1815,6 +1832,7 @@ function RecordPaymentModal({ invoices, onClose, onSubmit }) {
         allocated_invoice_number: inv.invoice_number,
         party_name: inv.customer_name,
         paid_amount: inv.outstanding_amount || inv.grand_total,
+        currency: inv.currency || baseCurrency || 'USD',
       }));
     }
   };
@@ -1834,7 +1852,9 @@ function RecordPaymentModal({ invoices, onClose, onSubmit }) {
               className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs">
               <option value="">— Direct / Unallocated —</option>
               {invoices.map(i => (
-                <option key={i.id} value={i.id}>{i.invoice_number} — {i.customer_name} (Due: ${i.outstanding_amount?.toLocaleString()})</option>
+                <option key={i.id} value={i.id}>
+                  {i.invoice_number} — {i.customer_name} (Due: {formatMoney(i.outstanding_amount ?? i.grand_total ?? 0, i.currency || 'USD')})
+                </option>
               ))}
             </select>
           </div>
@@ -1858,8 +1878,15 @@ function RecordPaymentModal({ invoices, onClose, onSubmit }) {
               </select>
             </div>
             <div>
-              <label className="text-[10px] font-bold text-slate-500 uppercase">Amount Received ($) *</label>
-              <input type="number" value={form.paid_amount} onChange={e => setForm(f => ({ ...f, paid_amount: parseFloat(e.target.value) || 0 }))}
+              <label className="text-[10px] font-bold text-slate-500 uppercase">Currency</label>
+              <select value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}
+                className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold">
+                {currencies.map(c => <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>)}
+              </select>
+            </div>
+            <div>
+              <label className="text-[10px] font-bold text-slate-500 uppercase">Amount Received ({form.currency}) *</label>
+              <input type="number" step="0.01" value={form.paid_amount} onChange={e => setForm(f => ({ ...f, paid_amount: parseFloat(e.target.value) || 0 }))}
                 className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold text-slate-800" />
             </div>
             <div>
@@ -1892,8 +1919,9 @@ function RecordPaymentModal({ invoices, onClose, onSubmit }) {
 
 
 function AddAccountModal({ accounts, onClose, onSubmit }) {
+  const { currencies, baseCurrency } = useCurrency();
   const [form, setForm] = useState({
-    account_code: '', account_name: '', account_type: 'Asset', parent_account: '', is_group: false, currency: 'USD', description: ''
+    account_code: '', account_name: '', account_type: 'Asset', parent_account: '', is_group: false, currency: baseCurrency || 'USD', description: ''
   });
 
   return (
@@ -1925,6 +1953,13 @@ function AddAccountModal({ accounts, onClose, onSubmit }) {
               className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs" placeholder="e.g. ICICI Forex Settlement Account" />
           </div>
           <div>
+            <label className="text-[10px] font-bold text-slate-500 uppercase">Account Currency</label>
+            <select value={form.currency} onChange={e => setForm(f => ({ ...f, currency: e.target.value }))}
+              className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs font-bold">
+              {currencies.map(c => <option key={c.code} value={c.code}>{c.code} ({c.symbol}) — {c.name}</option>)}
+            </select>
+          </div>
+          <div>
             <label className="text-[10px] font-bold text-slate-500 uppercase">Description</label>
             <input value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))}
               className="w-full mt-1 px-3 py-2 border border-slate-200 rounded-lg text-xs" />
@@ -1948,6 +1983,8 @@ function AddAccountModal({ accounts, onClose, onSubmit }) {
 
 
 function SODetailDrawer({ so, onClose, onStatusUpdate, onViewPdf }) {
+  const { formatMoney } = useCurrency();
+  const soCurr = so.currency || 'USD';
   return (
     <div className="fixed inset-0 bg-black/30 z-[100] flex justify-end">
       <div className="w-full max-w-lg bg-white shadow-2xl h-full overflow-y-auto">
@@ -1983,7 +2020,7 @@ function SODetailDrawer({ so, onClose, onStatusUpdate, onViewPdf }) {
               ['Payment Terms', so.payment_terms],
               ['Salesperson', so.salesperson || '—'],
               ['Territory', so.territory || '—'],
-              ['Paid Amount', `$${(so.paid_amount || 0).toLocaleString()}`],
+              ['Paid Amount', formatMoney(so.paid_amount || 0, soCurr)],
             ].map(([label, val]) => (
               <div key={label}>
                 <p className="text-[10px] font-bold text-slate-400 uppercase">{label}</p>
@@ -2000,11 +2037,11 @@ function SODetailDrawer({ so, onClose, onStatusUpdate, onViewPdf }) {
                   <div key={item.id} className="bg-slate-50 rounded-lg p-3">
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-bold text-slate-700">{item.item_name}</p>
-                      <p className="text-xs font-bold text-[#1E40AF]">${(item.amount || 0).toLocaleString()}</p>
+                      <p className="text-xs font-bold text-[#1E40AF]">{formatMoney(item.amount || 0, soCurr)}</p>
                     </div>
                     <div className="flex items-center space-x-4 mt-1.5 text-[10px] text-slate-500">
                       <span>Qty: {item.quantity} {item.uom}</span>
-                      <span>Rate: ${item.rate?.toLocaleString()}/{item.uom}</span>
+                      <span>Rate: {formatMoney(item.rate || 0, soCurr)}/{item.uom}</span>
                       <span>Delivered: {item.delivered_qty || 0} {item.uom}</span>
                     </div>
                   </div>
@@ -2014,11 +2051,15 @@ function SODetailDrawer({ so, onClose, onStatusUpdate, onViewPdf }) {
           )}
 
           <div className="bg-[#1E40AF]/5 rounded-lg p-4 space-y-1.5">
-            <div className="flex justify-between text-xs"><span className="text-slate-500">Subtotal</span><span className="font-bold">${(so.subtotal || 0).toLocaleString()}</span></div>
-            <div className="flex justify-between text-xs"><span className="text-slate-500">Shipping</span><span className="font-bold">${(so.shipping_charges || 0).toLocaleString()}</span></div>
-            <div className="flex justify-between text-sm border-t border-slate-200 pt-2 mt-2"><span className="font-bold text-slate-700">Grand Total</span><span className="font-bold text-[#1E40AF]">${(so.grand_total || 0).toLocaleString()}</span></div>
-            <div className="flex justify-between text-xs text-amber-600 font-semibold"><span>Outstanding Balance</span><span>${(so.outstanding_amount || 0).toLocaleString()}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-slate-500">Subtotal ({soCurr})</span><span className="font-bold">{formatMoney(so.subtotal || 0, soCurr)}</span></div>
+            <div className="flex justify-between text-xs"><span className="text-slate-500">Shipping</span><span className="font-bold">{formatMoney(so.shipping_charges || 0, soCurr)}</span></div>
+            <div className="flex justify-between text-sm border-t border-slate-200 pt-2 mt-2"><span className="font-bold text-slate-700">Grand Total ({soCurr})</span><span className="font-bold text-[#1E40AF]">{formatMoney(so.grand_total || 0, soCurr)}</span></div>
+            <div className="flex justify-between text-xs text-amber-600 font-semibold"><span>Outstanding Balance</span><span>{formatMoney(so.outstanding_amount || 0, soCurr)}</span></div>
           </div>
+
+          <LinkedDocsBar entityType="sales_order" entityId={so.id} />
+          <CustomFieldsPanel entityType="sales_order" entityId={so.id} />
+          <AttachmentsPanel entityType="sales_order" entityId={so.id} />
 
           {/* Order Lifecycle Actions */}
           <div className="border-t border-slate-200 pt-4">
@@ -2185,6 +2226,11 @@ function SODetailDrawer({ so, onClose, onStatusUpdate, onViewPdf }) {
 // ═══════════════════════════════════════════════════════════
 
 function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
+  const { branding } = useBusinessConfig();
+  const feedback = useFeedback();
+  const companyName = branding?.company_name || 'Your Company';
+  const companyShort = (branding?.company_short_name || companyName.slice(0, 6)).toUpperCase();
+  const tagline = branding?.tagline || 'Enterprise Resource Planning';
   if (!so) return null;
 
   return (
@@ -2211,11 +2257,21 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
               <span>Export CSV</span>
             </button>
             <button
+              onClick={async () => {
+                const res = await api.downloadPdf(`/pdf/sales-order/${encodeURIComponent(so.id)}`, `SO_${so.so_number || so.id}.pdf`);
+                if (!res.ok) feedback.error(res.error || 'Could not download PDF');
+              }}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm flex items-center space-x-1.5 transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download PDF</span>
+            </button>
+            <button
               onClick={() => window.print()}
               className="px-4 py-1.5 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow-sm flex items-center space-x-1.5 transition"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save as PDF</span>
+              <span>Print</span>
             </button>
             <button onClick={onClose} className="p-1.5 hover:bg-slate-200 rounded-lg text-slate-500 transition-colors">
               <X className="w-5 h-5" />
@@ -2229,14 +2285,17 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
           <div className="flex items-start justify-between border-b-2 border-[#1E40AF] pb-5">
             <div>
               <div className="flex items-center space-x-2">
-                <span className="text-2xl font-black tracking-tight text-[#1E40AF]">SOILEX</span>
-                <span className="text-xs font-bold text-[#D97706] tracking-widest uppercase mt-1">LIFE SCIENCE LTD</span>
+                <span className="text-2xl font-black tracking-tight text-[#1E40AF]">{companyShort}</span>
+                <span className="text-xs font-bold text-[#D97706] tracking-widest uppercase mt-1">{companyName}</span>
               </div>
-              <p className="text-[11px] text-slate-500 font-medium mt-0.5">Agricultural Commodities, Spices, Extracts &amp; Global Trade</p>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">{tagline}</p>
               <div className="text-[10px] text-slate-400 mt-2 space-y-0.5">
-                <p>Hanoi HQ: Charmvit Tower, 117 Tran Duy Hung, Cau Giay, Hanoi, Vietnam</p>
-                <p>Export Terminal: Dinh Vu Industrial Logistics Hub, Hai An, Haiphong</p>
-                <p>Tax / VAT Reg: <strong>VN-0108928374</strong> • Tel: +84 (24) 3782-9900 • Web: www.soilex.vn</p>
+                {branding?.address && <p>{branding.address}</p>}
+                <p>
+                  {branding?.tax_id ? <>Tax / VAT Reg: <strong>{branding.tax_id}</strong> • </> : null}
+                  {branding?.phone ? <>Tel: {branding.phone} • </> : null}
+                  {branding?.website ? <>Web: {branding.website}</> : <>Official Sales Order</>}
+                </p>
               </div>
             </div>
 
@@ -2308,9 +2367,9 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
                       </td>
                       <td className="py-2.5 px-3 text-right font-semibold text-slate-700">{item.quantity}</td>
                       <td className="py-2.5 px-3 text-center font-medium text-slate-500">{item.uom}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-700 font-mono">${(item.rate || 0).toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 font-mono">{(so.currency || 'USD')} {(item.rate || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="py-2.5 px-3 text-right text-slate-500">{item.discount_percent ? `${item.discount_percent}%` : '—'}</td>
-                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">${lineAmt.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">{(so.currency || 'USD')} {lineAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   );
                 })}
@@ -2324,7 +2383,7 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
               <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-3 text-[11px] text-blue-900 leading-relaxed">
                 <p className="font-bold mb-1 text-[10px] uppercase tracking-wider text-blue-800">Export Remittance &amp; Banking Details</p>
                 <div className="space-y-0.5 text-[10px] text-slate-700">
-                  <p><span className="text-slate-400">Beneficiary:</span> <strong>SOILEX Life Science Ltd</strong></p>
+                  <p><span className="text-slate-400">Beneficiary:</span> <strong>{companyName}</strong></p>
                   <p><span className="text-slate-400">Bank:</span> <strong>ICICI / HDFC Forex Settlement Branch</strong></p>
                   <p><span className="text-slate-400">SWIFT / BIC:</span> <strong className="font-mono">SLXVNVX</strong> • <span className="text-slate-400">Account:</span> <strong className="font-mono">0829-1100-2938-USD</strong></p>
                 </div>
@@ -2340,23 +2399,23 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
               <div className="flex justify-between text-slate-600">
                 <span>Contract Subtotal:</span>
-                <span className="font-semibold font-mono">${(so.subtotal || 0).toLocaleString()}</span>
+                <span className="font-semibold font-mono">{so.currency || 'USD'} {(so.subtotal || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Shipping &amp; Ocean Freight:</span>
-                <span className="font-semibold font-mono">${(so.shipping_charges || 0).toLocaleString()}</span>
+                <span className="font-semibold font-mono">{so.currency || 'USD'} {(so.shipping_charges || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-base font-black text-[#1E40AF] border-t border-slate-200 pt-2 mt-2">
-                <span>Grand Total (USD):</span>
-                <span className="font-mono">${(so.grand_total || 0).toLocaleString()}</span>
+                <span>Grand Total ({so.currency || 'USD'}):</span>
+                <span className="font-mono">{so.currency || 'USD'} {(so.grand_total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-xs text-emerald-700 font-semibold border-t border-slate-100 pt-1">
                 <span>Realized Collections:</span>
-                <span className="font-mono">${(so.paid_amount || 0).toLocaleString()}</span>
+                <span className="font-mono">{so.currency || 'USD'} {(so.paid_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-xs text-amber-600 font-bold">
                 <span>Outstanding Balance:</span>
-                <span className="font-mono">${(so.outstanding_amount || 0).toLocaleString()}</span>
+                <span className="font-mono">{so.currency || 'USD'} {(so.outstanding_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           </div>
@@ -2369,13 +2428,13 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
               </div>
               <p className="font-bold text-slate-800">Vu Thi Hoan</p>
               <p className="text-slate-500 text-[11px]">Senior Commercial Director</p>
-              <p className="text-slate-400 text-[10px]">SOILEX Life Science Ltd</p>
+              <p className="text-slate-400 text-[10px]">{companyName}</p>
             </div>
 
             {/* Corporate Seal Emblem */}
             <div className="w-24 h-24 rounded-full border-2 border-dashed border-[#1E40AF]/40 flex flex-col items-center justify-center p-1 text-center text-[#1E40AF] select-none">
               <Building2 className="w-5 h-5 text-[#1E40AF]/60" />
-              <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">SOILEX SEAL</span>
+              <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">{companyShort} SEAL</span>
               <span className="text-[6px] font-semibold text-slate-400">COMMERCIAL</span>
             </div>
 
@@ -2390,7 +2449,7 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
           </div>
 
           <div className="text-center text-[9px] text-slate-400 border-t border-slate-100 pt-3 mt-6">
-            Generated via SOILEX Life Science Enterprise ERP • Document Hash: {so.id}-COMM-EXPORT-VALIDATED
+            Generated via {companyName} ERP • Document Hash: {so.id}-COMM-EXPORT-VALIDATED
           </div>
         </div>
 
@@ -2426,6 +2485,11 @@ function SalesOrderPDFModal({ so, onClose, onExportCsv }) {
 // ═══════════════════════════════════════════════════════════
 
 function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
+  const { branding } = useBusinessConfig();
+  const feedback = useFeedback();
+  const companyName = branding?.company_name || 'Your Company';
+  const companyShort = (branding?.company_short_name || companyName.slice(0, 6)).toUpperCase();
+  const tagline = branding?.tagline || 'Enterprise Resource Planning';
   if (!invoice) return null;
 
   return (
@@ -2452,11 +2516,21 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
               <span>Export CSV</span>
             </button>
             <button
+              onClick={async () => {
+                const res = await api.downloadPdf(`/pdf/invoice/${encodeURIComponent(invoice.id)}`, `INV_${invoice.invoice_number || invoice.id}.pdf`);
+                if (!res.ok) feedback.error(res.error || 'Could not download PDF');
+              }}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm flex items-center space-x-1.5 transition"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Download PDF</span>
+            </button>
+            <button
               onClick={() => window.print()}
               className="px-4 py-1.5 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow-sm flex items-center space-x-1.5 transition"
             >
               <Printer className="w-3.5 h-3.5" />
-              <span>Print / Save as PDF</span>
+              <span>Print</span>
             </button>
             <button onClick={onClose} className="p-1.5 hover:bg-slate-200 rounded-lg text-slate-500 transition-colors">
               <X className="w-5 h-5" />
@@ -2470,14 +2544,17 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
           <div className="flex items-start justify-between border-b-2 border-[#1E40AF] pb-5">
             <div>
               <div className="flex items-center space-x-2">
-                <span className="text-2xl font-black tracking-tight text-[#1E40AF]">SOILEX</span>
-                <span className="text-xs font-bold text-[#D97706] tracking-widest uppercase mt-1">LIFE SCIENCE LTD</span>
+                <span className="text-2xl font-black tracking-tight text-[#1E40AF]">{companyShort}</span>
+                <span className="text-xs font-bold text-[#D97706] tracking-widest uppercase mt-1">{companyName}</span>
               </div>
-              <p className="text-[11px] text-slate-500 font-medium mt-0.5">Agricultural Commodities, Spices, Extracts &amp; Global Trade</p>
+              <p className="text-[11px] text-slate-500 font-medium mt-0.5">{tagline}</p>
               <div className="text-[10px] text-slate-400 mt-2 space-y-0.5">
-                <p>Hanoi HQ: Charmvit Tower, 117 Tran Duy Hung, Cau Giay, Hanoi, Vietnam</p>
-                <p>Haiphong Maritime Logistics Hub: Dinh Vu Industrial Zone, Hai An, Haiphong</p>
-                <p>Tax / VAT Reg: <strong>VN-0108928374</strong> • Tel: +84 (24) 3782-9900 • finance@soilex.vn</p>
+                {branding?.address && <p>{branding.address}</p>}
+                <p>
+                  {branding?.tax_id ? <>Tax / VAT Reg: <strong>{branding.tax_id}</strong> • </> : null}
+                  {branding?.phone ? <>Tel: {branding.phone} • </> : null}
+                  {branding?.email || 'Official Commercial Invoice'}
+                </p>
               </div>
             </div>
 
@@ -2502,14 +2579,14 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
               <div className="text-[11px] text-slate-600 mt-2 space-y-1">
                 <p><span className="text-slate-400">Associated Sales Order:</span> <strong className="font-mono">{invoice.so_number || 'Direct Invoice'}</strong></p>
                 <p><span className="text-slate-400">Payment Terms:</span> <strong>{invoice.payment_terms || 'Net 30 Days'}</strong></p>
-                <p><span className="text-slate-400">Settlement Currency:</span> <strong>USD ($)</strong></p>
+                <p><span className="text-slate-400">Settlement Currency:</span> <strong>{invoice.currency || 'USD'}</strong></p>
               </div>
             </div>
 
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-200">
               <p className="text-[10px] font-bold uppercase tracking-wider text-[#1E40AF] mb-2">SWIFT WIRE SETTLEMENT DETAILS</p>
               <div className="text-[11px] text-slate-600 space-y-1">
-                <p><span className="text-slate-400">Beneficiary Name:</span> <strong>SOILEX Life Science Ltd</strong></p>
+                <p><span className="text-slate-400">Beneficiary Name:</span> <strong>{companyName}</strong></p>
                 <p><span className="text-slate-400">Settlement Bank:</span> <strong>Standard Chartered Bank / HDFC Forex</strong></p>
                 <p><span className="text-slate-400">SWIFT / BIC:</span> <strong className="font-mono">SCBLVNVX</strong></p>
                 <p><span className="text-slate-400">Forex Remittance IBAN:</span> <strong className="font-mono">8829-4402-9912-USD</strong></p>
@@ -2547,9 +2624,9 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
                         {item.description && <p className="text-[10px] text-slate-400">{item.description}</p>}
                       </td>
                       <td className="py-2.5 px-3 text-right font-semibold text-slate-700">{item.quantity}</td>
-                      <td className="py-2.5 px-3 text-right text-slate-700 font-mono">${(item.rate || 0).toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right text-slate-700 font-mono">{invoice.currency || 'USD'} {(item.rate || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                       <td className="py-2.5 px-3 text-right text-slate-500">{item.tax_rate ? `${item.tax_rate}%` : '0%'}</td>
-                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">${lineAmt.toLocaleString()}</td>
+                      <td className="py-2.5 px-3 text-right font-bold text-slate-900 font-mono">{invoice.currency || 'USD'} {lineAmt.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td>
                     </tr>
                   );
                 })}
@@ -2577,23 +2654,23 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
             <div className="bg-slate-50 rounded-xl p-4 border border-slate-200 space-y-2">
               <div className="flex justify-between text-slate-600">
                 <span>Taxable Subtotal:</span>
-                <span className="font-semibold font-mono">${(invoice.subtotal || invoice.grand_total || 0).toLocaleString()}</span>
+                <span className="font-semibold font-mono">{invoice.currency || 'USD'} {(invoice.subtotal || invoice.grand_total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-slate-600">
                 <span>Tax / Duty (0% Export Zero-Rated):</span>
-                <span className="font-semibold font-mono">${(invoice.tax_amount || 0).toLocaleString()}</span>
+                <span className="font-semibold font-mono">{invoice.currency || 'USD'} {(invoice.tax_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-base font-black text-[#1E40AF] border-t border-slate-200 pt-2 mt-2">
-                <span>Invoice Total:</span>
-                <span className="font-mono">${(invoice.grand_total || 0).toLocaleString()}</span>
+                <span>Invoice Total ({invoice.currency || 'USD'}):</span>
+                <span className="font-mono">{invoice.currency || 'USD'} {(invoice.grand_total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-xs text-emerald-700 font-semibold border-t border-slate-100 pt-1">
                 <span>Amount Paid:</span>
-                <span className="font-mono">${(invoice.paid_amount || 0).toLocaleString()}</span>
+                <span className="font-mono">{invoice.currency || 'USD'} {(invoice.paid_amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-xs text-amber-600 font-bold">
                 <span>Outstanding Balance Due:</span>
-                <span className="font-mono">${(invoice.outstanding_amount || invoice.grand_total || 0).toLocaleString()}</span>
+                <span className="font-mono">{invoice.currency || 'USD'} {(invoice.outstanding_amount || invoice.grand_total || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           </div>
@@ -2606,13 +2683,13 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
               </div>
               <p className="font-bold text-slate-800">Tran Thi Mai</p>
               <p className="text-slate-500 text-[11px]">Chief Financial Officer</p>
-              <p className="text-slate-400 text-[10px]">SOILEX Life Science Ltd</p>
+              <p className="text-slate-400 text-[10px]">{companyName}</p>
             </div>
 
             {/* Corporate Seal Emblem */}
             <div className="w-24 h-24 rounded-full border-2 border-dashed border-[#1E40AF]/40 flex flex-col items-center justify-center p-1 text-center text-[#1E40AF] select-none">
               <Building2 className="w-5 h-5 text-[#1E40AF]/60" />
-              <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">SOILEX SEAL</span>
+              <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">{companyShort} SEAL</span>
               <span className="text-[6px] font-semibold text-slate-400">FINANCE / TAX</span>
             </div>
 
@@ -2620,22 +2697,26 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
               <div className="w-36 h-12 border-b border-slate-400 mb-1 ml-auto flex items-center justify-center italic text-slate-400 text-[10px]">
                 [Accounts Receivable Stamp]
               </div>
-              <p className="font-bold text-slate-800">Ho Chi Minh Treasury</p>
+              <p className="font-bold text-slate-800">Corporate Treasury</p>
               <p className="text-slate-500 text-[11px]">Financial Clearing &amp; Audit</p>
               <p className="text-slate-400 text-[10px]">Document Hash: {invoice.id}-TAX-VALID</p>
             </div>
           </div>
 
           <div className="text-center text-[9px] text-slate-400 border-t border-slate-100 pt-3 mt-6">
-            Official E-Invoice generated by SOILEX Life Science ERP • Recognized by Vietnam General Department of Taxation
+            Official E-Invoice generated by {companyName} ERP
           </div>
         </div>
 
         {/* Modal Footer (no-print) */}
-        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between no-print">
-          <span className="text-xs text-slate-500">
-            Click <strong>Print / Save as PDF</strong> to generate high-resolution A4 document or print to PDF.
-          </span>
+        <div className="p-4 border-t border-slate-200 bg-slate-50 space-y-3 no-print">
+          {invoice?.id && (
+            <CustomFieldsPanel entityType="invoice" entityId={invoice.id} />
+          )}
+          <div className="flex items-center justify-between">
+            <span className="text-xs text-slate-500">
+              Click <strong>Print / Save as PDF</strong> to generate high-resolution A4 document or print to PDF.
+            </span>
           <div className="flex items-center space-x-2">
             <button
               onClick={onClose}
@@ -2650,6 +2731,7 @@ function SalesInvoicePDFModal({ invoice, onClose, onExportCsv }) {
               <Printer className="w-4 h-4" />
               <span>Print / Save as PDF</span>
             </button>
+          </div>
           </div>
         </div>
       </div>

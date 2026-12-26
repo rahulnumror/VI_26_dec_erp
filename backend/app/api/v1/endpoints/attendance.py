@@ -237,9 +237,25 @@ def update_leave_status(id: str, req: LeaveApprovalRequest):
                     [days, emp_id]
                 )
             else:
+                from .studio import get_studio_settings
+                from datetime import datetime as _dt
+                quotas = get_studio_settings().get("leave_quotas") or {}
+                ann_q = int(quotas.get("annual", 18))
+                sick_q = int(quotas.get("sick", 12))
+                cas_q = int(quotas.get("casual", 6))
                 db_manager.execute_write(
-                    f"INSERT INTO leave_balances (id, employee_id, year, annual_total, annual_used, sick_total, sick_used, casual_total, casual_used) VALUES (?, ?, 2026, 18, ?, 12, 0, 6, 0)",
-                    [f"BAL-{emp_id}", emp_id, days if col == "annual_used" else 0]
+                    "INSERT INTO leave_balances (id, employee_id, year, annual_total, annual_used, sick_total, sick_used, casual_total, casual_used) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [
+                        f"BAL-{emp_id}",
+                        emp_id,
+                        _dt.now().year,
+                        ann_q,
+                        days if col == "annual_used" else 0,
+                        sick_q,
+                        days if col == "sick_used" else 0,
+                        cas_q,
+                        days if col == "casual_used" else 0,
+                    ]
                 )
         except Exception as e:
             pass
@@ -297,8 +313,19 @@ def get_leave_balance(employee_id: str):
     balance = bal_repo.get_all(filters={"employee_id": employee_id}, limit=1)
     if balance:
         return ApiResponse(data=balance[0])
-    # Return defaults if not found
-    return ApiResponse(data={"employee_id": employee_id, "year": 2026, "annual_total": 18, "annual_used": 0, "sick_total": 12, "sick_used": 0, "casual_total": 6, "casual_used": 0})
+    from .studio import get_studio_settings
+    from datetime import datetime as _dt
+    quotas = get_studio_settings().get("leave_quotas") or {}
+    return ApiResponse(data={
+        "employee_id": employee_id,
+        "year": _dt.now().year,
+        "annual_total": int(quotas.get("annual", 18)),
+        "annual_used": 0,
+        "sick_total": int(quotas.get("sick", 12)),
+        "sick_used": 0,
+        "casual_total": int(quotas.get("casual", 6)),
+        "casual_used": 0,
+    })
 
 # ─── Holidays ─────────────────────────────────────────────────────────────────
 @router.get("/holidays")

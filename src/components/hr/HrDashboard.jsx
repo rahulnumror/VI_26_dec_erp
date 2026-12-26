@@ -16,6 +16,8 @@ import {
   Briefcase,
 } from 'lucide-react';
 import api from '../../services/api';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { PageHeader, Button } from '../ui';
 
 // ── Fallback data ──────────────────────────────────────────────────────────────
 const FALLBACK_EMPLOYEES = [
@@ -104,6 +106,7 @@ function buildFallbackTrend() {
 
 // ── Component ──────────────────────────────────────────────────────────────────
 export default function HrDashboard({ onNavigate }) {
+  const { branding } = useBusinessConfig();
   const [employees,      setEmployees]      = useState(FALLBACK_EMPLOYEES);
   const [attendanceLogs, setAttendanceLogs] = useState(FALLBACK_ATTENDANCE);
   const [leaveRequests,  setLeaveRequests]  = useState(FALLBACK_LEAVE_REQUESTS);
@@ -232,75 +235,45 @@ export default function HrDashboard({ onNavigate }) {
       )}
 
       {/* ── Header ────────────────────────────────────────────────────────── */}
-      <div className="bg-white rounded-lg border border-[#E2E8F0] p-5 shadow-card flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center space-x-4">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#1E40AF] font-black text-xl flex items-center justify-center border-2 border-[#1E40AF] shadow-sm shrink-0">
-            <Users className="w-6 h-6" />
+      <PageHeader
+        breadcrumbs={['HR Management', 'Dashboard']}
+        title={`${branding?.company_short_name || 'ERP'} Workforce Command Center`}
+        subtitle="Human Resources · Attendance · Payroll · Recruitment"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative">
+              <select
+                value={selectedBranch}
+                onChange={e => setSelectedBranch(e.target.value)}
+                style={{ backgroundColor: 'var(--erp-surface)', borderColor: 'var(--erp-border)', color: 'var(--erp-text)' }}
+                className="text-xs font-semibold border rounded-[6px] px-3 py-1.5 pr-8 focus:outline-none cursor-pointer appearance-none"
+              >
+                <option value="ALL">All Branches</option>
+                <option value="Hanoi HQ">Hanoi HQ</option>
+                <option value="Kochi Terminal">Kochi Terminal</option>
+                <option value="Hai Phong Hub">Hai Phong Hub</option>
+                <option value="Dubai Office">Dubai Office</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" style={{ color: 'var(--erp-text-muted)' }} />
+            </div>
+            <Button variant="secondary" size="sm" icon={RefreshCw} loading={loading} onClick={fetchAll}>
+              Refresh
+            </Button>
+            <Button size="sm" icon={FileCheck2} onClick={() => onNavigate && onNavigate('attendance')}>
+              Attendance
+            </Button>
+            <Button size="sm" icon={Receipt} onClick={() => onNavigate && onNavigate('payroll')}>
+              Payroll
+            </Button>
+            <Button variant="soft" size="sm" icon={BookOpen} onClick={() => onNavigate && onNavigate('recruitment')}>
+              Recruitment
+            </Button>
+            <Button variant="secondary" size="sm" icon={TrendingUp} onClick={() => onNavigate && onNavigate('performance')}>
+              OKRs
+            </Button>
           </div>
-          <div>
-            <h1 className="text-base font-black text-slate-900 tracking-tight">SOILEX WORKFORCE COMMAND CENTER</h1>
-            <p className="text-[11px] font-semibold text-slate-500 mt-0.5">Human Resources · Attendance · Payroll · Recruitment</p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Branch selector */}
-          <div className="relative">
-            <select
-              value={selectedBranch}
-              onChange={e => setSelectedBranch(e.target.value)}
-              className="text-xs font-semibold uppercase text-slate-700 bg-white border border-[#E2E8F0] rounded-md px-3 py-2 pr-8 focus:outline-none focus:border-[#1E40AF] cursor-pointer appearance-none shadow-sm"
-            >
-              <option value="ALL">ALL BRANCHES</option>
-              <option value="Hanoi HQ">HANOI HQ</option>
-              <option value="Kochi Terminal">KOCHI TERMINAL</option>
-              <option value="Hai Phong Hub">HAI PHONG HUB</option>
-              <option value="Dubai Office">DUBAI OFFICE</option>
-            </select>
-            <ChevronDown className="w-3.5 h-3.5 text-slate-400 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          {/* Refresh */}
-          <button
-            onClick={fetchAll}
-            disabled={loading}
-            className="flex items-center space-x-1.5 px-3 py-2 bg-white border border-[#E2E8F0] text-slate-600 hover:bg-slate-50 text-xs font-semibold rounded-md shadow-sm transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>REFRESH</span>
-          </button>
-
-          {/* Quick nav */}
-          <button
-            onClick={() => onNavigate && onNavigate('attendance')}
-            className="flex items-center space-x-1.5 px-3 py-2 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-semibold uppercase rounded-md shadow-sm transition-colors"
-          >
-            <FileCheck2 className="w-3.5 h-3.5 text-[#FDE68A]" />
-            <span>ATTENDANCE</span>
-          </button>
-          <button
-            onClick={() => onNavigate && onNavigate('payroll')}
-            className="flex items-center space-x-1.5 px-3 py-2 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-semibold uppercase rounded-md shadow-sm transition-colors"
-          >
-            <Receipt className="w-3.5 h-3.5 text-[#FDE68A]" />
-            <span>PAYROLL</span>
-          </button>
-          <button
-            onClick={() => onNavigate && onNavigate('recruitment')}
-            className="flex items-center space-x-1.5 px-3 py-2 bg-white border border-[#1E40AF] text-[#1E40AF] hover:bg-blue-50 text-xs font-semibold uppercase rounded-md shadow-sm transition-colors"
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            <span>RECRUITMENT</span>
-          </button>
-          <button
-            onClick={() => onNavigate && onNavigate('performance')}
-            className="flex items-center space-x-1.5 px-3 py-2 bg-[#D97706] hover:bg-amber-700 text-white text-xs font-semibold uppercase rounded-md shadow-sm transition-colors"
-          >
-            <TrendingUp className="w-3.5 h-3.5 text-white" />
-            <span>OKRs &amp; PERFORMANCE</span>
-          </button>
-        </div>
-      </div>
+        }
+      />
 
       {/* ── KPI Cards (5 cards) ────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">

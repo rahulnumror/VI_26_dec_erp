@@ -2,8 +2,10 @@ import time
 from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import List, Optional
+from ....core.database import db_manager
+from ....core.currency import aggregate_money, get_base_currency
 from ....repositories import get_repository
-from ....core.deps import require_permissions
+from ....core.deps import get_current_user, require_permissions
 from ....models.common import ApiResponse
 from ....models.finance import (
     SalesOrderCreate, SalesOrderResponse, SalesOrderStatusUpdate,
@@ -69,11 +71,12 @@ def get_sales_order(so_id: str):
     ))
 
 
-@router.post("/sales-orders", response_model=ApiResponse[SalesOrderResponse], status_code=201)
+@router.post("/sales-orders", response_model=ApiResponse[SalesOrderResponse], status_code=201, dependencies=[Depends(require_permissions("SALESORDERS_CREATE", "EXPORTPIS_CREATE"))])
 def create_sales_order(so_in: SalesOrderCreate):
+    from .studio import get_next_document_number
     ts = int(time.time() * 1000) % 100000
     so_id = f"SO-{ts}"
-    so_number = f"SO-2026-{ts:05d}"
+    so_number = get_next_document_number("SO")
 
     subtotal = 0.0
     item_records = []
@@ -124,14 +127,16 @@ def create_sales_order(so_in: SalesOrderCreate):
     )
 
 
-@router.patch("/sales-orders/{so_id}/status", response_model=ApiResponse[SalesOrderResponse])
-def update_so_status(so_id: str, update: SalesOrderStatusUpdate):
+@router.patch("/sales-orders/{so_id}/status", response_model=ApiResponse[SalesOrderResponse], dependencies=[Depends(require_permissions("SALESORDERS_EDIT", "EXPORTINVOICES_CREATE"))])
+def update_so_status(so_id: str, update: SalesOrderStatusUpdate, current_user: dict = Depends(get_current_user)):
     existing = so_repo.get_by_id(so_id)
     if not existing:
         raise HTTPException(status_code=404, detail=f"Sales Order {so_id} not found")
 
     new_st = (update.status or "DRAFT").upper()
     if new_st in ("APPROVED", "CONFIRMED"):
+        from .platform import enforce_approval_threshold
+        enforce_approval_threshold("sales_order", float(existing.get("grand_total") or 0.0), current_user)
         new_st = "CONFIRMED"
 
     update_data = {"status": new_st}
@@ -246,7 +251,7 @@ def update_so_status(so_id: str, update: SalesOrderStatusUpdate):
     )
 
 
-@router.delete("/sales-orders/{so_id}", response_model=ApiResponse)
+@router.delete("/sales-orders/{so_id}", response_model=ApiResponse, dependencies=[Depends(require_permissions("SALESORDERS_DELETE", "ROLES_EDIT"))])
 def delete_sales_order(so_id: str):
     existing = so_repo.get_by_id(so_id)
     if not existing:
@@ -271,7 +276,7 @@ def get_chart_of_accounts(
     return ApiResponse(data=[AccountResponse(**a) for a in accounts])
 
 
-@router.post("/chart-of-accounts", response_model=ApiResponse[AccountResponse], status_code=201)
+@router.post("/chart-of-accounts", response_model=ApiResponse[AccountResponse], status_code=201, dependencies=[Depends(require_permissions("ROLES_EDIT", "EXPENSES_ACCOUNT_APPROVE"))])
 def create_account(acc_in: AccountCreate):
     ts = int(time.time() * 1000) % 100000
     acc_id = f"ACC-{ts}"
@@ -303,26 +308,127 @@ def get_journal_entries(
     return ApiResponse(data=[JournalEntryResponse(**e) for e in entries])
 
 
-@router.post("/journal-entries", response_model=ApiResponse[JournalEntryResponse], status_code=201)
+@router.post("/journal-entries", response_model=ApiResponse[JournalEntryResponse], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_ACCOUNT_APPROVE", "ROLES_EDIT"))])
 def create_journal_entry(entry_in: JournalEntryCreate):
-    ts = int(time.time() * 1000) % 100000
-    entry_id = f"JE-{ts}"
-    entry_number = f"JE-2026-{ts:05d}"
+    debit = round(float(entry_in.debit or 0.0), 2)
+    credit = round(float(entry_in.credit or 0.0), 2)
+    if debit < 0 or credit < 0:
+        raise HTTPException(status_code=400, detail="Debit and credit amounts must be non-negative.")
+    if debit == 0 and credit == 0:
+        raise HTTPException(status_code=400, detail="Journal line must have a non-zero debit or credit amount.")
+    if debit > 0 and credit > 0:
+        raise HTTPException(status_code=400, detail="A single journal line cannot carry both debit and credit.")
+
+    from .enterprise import get_period_lock_date
+    lock_date = get_period_lock_date()
+    if lock_date and str(entry_in.entry_date)[:10] <= lock_date:
+        raise HTTPException(status_code=400, detail=f"Fiscal period is locked through {lock_date}. Cannot post on {entry_in.entry_date}.")
+
+    import uuid
+    entry_id = f"JE-{uuid.uuid4().hex[:8].upper()}"
+    entry_number = f"JE-{datetime.now().year}-{uuid.uuid4().hex[:6].upper()}"
     data = entry_in.model_dump()
     data.update({
         "id": entry_id,
         "entry_number": entry_number,
+        "debit": debit,
+        "credit": credit,
     })
-    journal_repo.create(data)
-
-    # Update account balance
-    account = coa_repo.get_by_id(entry_in.account_id)
-    if account:
-        new_balance = account.get("balance", 0) + entry_in.debit - entry_in.credit
-        coa_repo.update(entry_in.account_id, {"balance": round(new_balance, 2)})
+    with db_manager.transaction():
+        journal_repo.create(data)
+        account = coa_repo.get_by_id(entry_in.account_id)
+        if account:
+            new_balance = float(account.get("balance") or 0.0) + debit - credit
+            coa_repo.update(entry_in.account_id, {"balance": round(new_balance, 2)})
 
     created = journal_repo.get_by_id(entry_id)
     return ApiResponse(message="Journal Entry created", data=JournalEntryResponse(**created))
+
+
+@router.post("/journal-entries/batch", response_model=ApiResponse[List[JournalEntryResponse]], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_ACCOUNT_APPROVE", "ROLES_EDIT"))])
+def create_balanced_journal_batch(lines: List[JournalEntryCreate]):
+    """Strict double-entry batch posting: total debits MUST equal total credits."""
+    if not lines or len(lines) < 2:
+        raise HTTPException(status_code=400, detail="Double-entry batch requires at least 2 journal lines.")
+
+    total_debit = 0.0
+    total_credit = 0.0
+    for idx, line in enumerate(lines, start=1):
+        d = round(float(line.debit or 0.0), 2)
+        c = round(float(line.credit or 0.0), 2)
+        if d < 0 or c < 0 or (d == 0 and c == 0) or (d > 0 and c > 0):
+            raise HTTPException(status_code=400, detail=f"Invalid debit/credit on line {idx}.")
+        total_debit += d
+        total_credit += c
+
+    if abs(round(total_debit - total_credit, 2)) > 0.009:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Unbalanced journal entry: Total Debit ({total_debit:.2f}) != Total Credit ({total_credit:.2f}).",
+        )
+
+    from .enterprise import get_period_lock_date
+    lock_date = get_period_lock_date()
+    if lock_date:
+        for line in lines:
+            if str(line.entry_date)[:10] <= lock_date:
+                raise HTTPException(status_code=400, detail=f"Fiscal period locked through {lock_date}. Cannot post on {line.entry_date}.")
+
+    import uuid
+    batch_tag = uuid.uuid4().hex[:6].upper()
+    created_ids: List[str] = []
+    with db_manager.transaction():
+        for idx, line in enumerate(lines, start=1):
+            d = round(float(line.debit or 0.0), 2)
+            c = round(float(line.credit or 0.0), 2)
+            eid = f"JE-{batch_tag}-{idx}"
+            eno = f"JE-{datetime.now().year}-{batch_tag}-{idx}"
+            rec = line.model_dump()
+            rec.update({"id": eid, "entry_number": eno, "debit": d, "credit": c})
+            journal_repo.create(rec)
+            created_ids.append(eid)
+            account = coa_repo.get_by_id(line.account_id)
+            if account:
+                new_balance = float(account.get("balance") or 0.0) + d - c
+                coa_repo.update(line.account_id, {"balance": round(new_balance, 2)})
+
+    out = [JournalEntryResponse(**journal_repo.get_by_id(eid)) for eid in created_ids]
+    return ApiResponse(message=f"Balanced double-entry batch posted ({total_debit:.2f})", data=out)
+
+
+@router.post("/journal-entries/{entry_id}/reverse", response_model=ApiResponse[JournalEntryResponse], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_ACCOUNT_APPROVE", "ROLES_EDIT"))])
+def reverse_journal_entry(entry_id: str):
+    """Creates an immutable reversal journal entry instead of deleting posted history."""
+    orig = journal_repo.get_by_id(entry_id)
+    if not orig:
+        raise HTTPException(status_code=404, detail="Journal entry not found")
+    import uuid
+    rev_id = f"JE-REV-{uuid.uuid4().hex[:6].upper()}"
+    rev_no = f"JE-REV-{datetime.now().year}-{uuid.uuid4().hex[:5].upper()}"
+    rev_debit = round(float(orig.get("credit") or 0.0), 2)
+    rev_credit = round(float(orig.get("debit") or 0.0), 2)
+    rev_data = {
+        "id": rev_id,
+        "entry_number": rev_no,
+        "entry_date": datetime.now().strftime("%Y-%m-%d"),
+        "account_id": orig["account_id"],
+        "account_name": orig["account_name"],
+        "debit": rev_debit,
+        "credit": rev_credit,
+        "party_type": orig.get("party_type"),
+        "party_name": orig.get("party_name"),
+        "reference_type": "REVERSAL",
+        "reference_id": orig.get("entry_number") or entry_id,
+        "narration": f"Reversal of {orig.get('entry_number') or entry_id}",
+    }
+    with db_manager.transaction():
+        journal_repo.create(rev_data)
+        account = coa_repo.get_by_id(orig["account_id"])
+        if account:
+            new_balance = float(account.get("balance") or 0.0) + rev_debit - rev_credit
+            coa_repo.update(orig["account_id"], {"balance": round(new_balance, 2)})
+
+    return ApiResponse(message="Reversal entry posted", data=JournalEntryResponse(**journal_repo.get_by_id(rev_id)))
 
 
 # ─────────────── Sales Invoices ───────────────
@@ -346,11 +452,12 @@ def get_invoices(
     return ApiResponse(data=result)
 
 
-@router.post("/invoices", response_model=ApiResponse[SalesInvoiceResponse], status_code=201)
+@router.post("/invoices", response_model=ApiResponse[SalesInvoiceResponse], status_code=201, dependencies=[Depends(require_permissions("EXPORTINVOICES_CREATE", "SALESORDERS_EDIT"))])
 def create_invoice(inv_in: SalesInvoiceCreate):
+    from .studio import get_next_document_number
     ts = int(time.time() * 1000) % 100000
     inv_id = f"INV-{ts}"
-    inv_number = f"INV-2026-{ts:05d}"
+    inv_number = get_next_document_number("INV")
 
     subtotal = 0.0
     total_tax = 0.0
@@ -422,7 +529,7 @@ def get_payments(
     return ApiResponse(data=[PaymentEntryResponse(**p) for p in payments])
 
 
-@router.post("/payments", response_model=ApiResponse[PaymentEntryResponse], status_code=201)
+@router.post("/payments", response_model=ApiResponse[PaymentEntryResponse], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_CREATE", "EXPENSES_ACCOUNT_APPROVE", "EXPORTPOADVANCEPAYMENTS_PAYMENT_CREATE"))])
 def create_payment(pay_in: PaymentEntryCreate):
     ts = int(time.time() * 1000) % 100000
     pay_id = f"PAY-{ts}"
@@ -466,15 +573,18 @@ def create_payment(pay_in: PaymentEntryCreate):
 
 @router.get("/summary", response_model=ApiResponse[FinanceSummary])
 def get_finance_summary():
+    base_curr = get_base_currency()
     all_sos = so_repo.get_all(limit=500)
     all_invoices = invoice_repo.get_all(limit=500)
     all_payments = payment_repo.get_all(filters={"payment_type": "RECEIVE"}, limit=500)
 
-    total_revenue = sum(so.get("grand_total", 0) for so in all_sos if so.get("status") not in ("DRAFT", "CANCELLED"))
-    total_receivable = sum(inv.get("outstanding_amount", 0) for inv in all_invoices if inv.get("status") not in ("PAID", "CANCELLED"))
+    active_sos = [so for so in all_sos if so.get("status") not in ("DRAFT", "CANCELLED")]
+    open_invoices = [inv for inv in all_invoices if inv.get("status") not in ("PAID", "CANCELLED")]
+    total_revenue, _ = aggregate_money(active_sos, "grand_total", "currency", base_curr)
+    total_receivable, _ = aggregate_money(open_invoices, "outstanding_amount", "currency", base_curr)
     total_invoices = len(all_invoices)
     overdue_invoices = sum(1 for inv in all_invoices if inv.get("status") == "OVERDUE")
-    payments_received = sum(p.get("paid_amount", 0) for p in all_payments)
+    payments_received, _ = aggregate_money(all_payments, "paid_amount", "currency", base_curr)
 
     # SO by status
     so_by_status = {}
@@ -535,7 +645,7 @@ def get_debit_credit_notes(
     notes = db_manager.execute_query(sql, params)
     return ApiResponse(data=notes, message="Debit/Credit notes fetched successfully")
 
-@router.post("/notes", response_model=ApiResponse[dict], status_code=201)
+@router.post("/notes", response_model=ApiResponse[dict], status_code=201, dependencies=[Depends(require_permissions("EXPORTPURCHASEORDERS_CREDITNOTE_CREATE", "EXPENSES_ACCOUNT_APPROVE", "ROLES_EDIT"))])
 def create_debit_credit_note(payload: dict):
     from ....core.database import db_manager
     import uuid
@@ -565,30 +675,99 @@ def create_debit_credit_note(payload: dict):
 
 @router.get("/buyer-aging", response_model=ApiResponse[dict])
 def get_buyer_aging_report():
-    customers = [
-        {"customer": "WETHREE GROUP LTD", "current_usd": 42500.0, "days_30": 18200.0, "days_60": 0.0, "days_90_plus": 0.0, "total": 60700.0},
-        {"customer": "SANABEL AL ULA GENERAL TRADING", "current_usd": 68900.0, "days_30": 34100.0, "days_60": 12400.0, "days_90_plus": 0.0, "total": 115400.0},
-        {"customer": "BOMBAY FOODSTUFF TRADING CO", "current_usd": 31200.0, "days_30": 0.0, "days_60": 0.0, "days_90_plus": 0.0, "total": 31200.0},
-        {"customer": "AL-BARAKA GRAINS & SPICES", "current_usd": 0.0, "days_30": 15600.0, "days_60": 8900.0, "days_90_plus": 4500.0, "total": 29000.0},
-        {"customer": "MEDITERRANEAN AGRO COMMODITIES", "current_usd": 85000.0, "days_30": 0.0, "days_60": 0.0, "days_90_plus": 0.0, "total": 85000.0},
-    ]
-    
-    total_current = sum(c["current_usd"] for c in customers)
-    total_30 = sum(c["days_30"] for c in customers)
-    total_60 = sum(c["days_60"] for c in customers)
-    total_90 = sum(c["days_90_plus"] for c in customers)
-    grand_total = sum(c["total"] for c in customers)
-    
+    from datetime import date, datetime as _dt
+    from ....core.currency import get_base_currency, get_latest_rates_map
+
+    base_curr = get_base_currency()
+    rates_map = get_latest_rates_map(base_curr)
+
+    def _to_base(val: float, curr: str) -> float:
+        c = (curr or base_curr).upper()
+        if c == base_curr:
+            return val
+        r = rates_map.get(c)
+        return (val / r) if r and r > 0 else val
+
+    invoices = db_manager.execute_query(
+        """
+        SELECT COALESCE(NULLIF(customer_name, ''), 'Unknown Customer') AS customer,
+               COALESCE(currency, 'USD') AS currency,
+               COALESCE(exchange_rate, 1.0) AS exchange_rate,
+               COALESCE(invoice_date, '') AS invoice_date,
+               COALESCE(due_date, '') AS due_date,
+               COALESCE(outstanding_amount, grand_total - COALESCE(paid_amount, 0.0), 0.0) AS outstanding,
+               UPPER(COALESCE(status, 'UNPAID')) AS status
+        FROM sales_invoices
+        WHERE UPPER(COALESCE(status, 'UNPAID')) NOT IN ('PAID', 'CANCELLED', 'VOID')
+          AND COALESCE(outstanding_amount, grand_total - COALESCE(paid_amount, 0.0), 0.0) > 0
+        """
+    )
+
+    today = date.today()
+    grouped: dict = {}
+    by_currency: dict = {}
+    customer_currencies: dict = {}
+
+    def _parse_date(val):
+        if not val:
+            return None
+        s = str(val).strip()[:10]
+        for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y"):
+            try:
+                return _dt.strptime(s, fmt).date()
+            except ValueError:
+                continue
+        return None
+
+    for inv in invoices:
+        cust = inv["customer"]
+        curr = str(inv.get("currency") or "USD").upper()
+        raw_amt = float(inv.get("outstanding") or 0.0)
+        amt = _to_base(raw_amt, curr)
+        by_currency[curr] = round(by_currency.get(curr, 0.0) + raw_amt, 2)
+        customer_currencies.setdefault(cust, set()).add(curr)
+
+        due = _parse_date(inv.get("due_date")) or _parse_date(inv.get("invoice_date")) or today
+        age_days = max(0, (today - due).days)
+
+        row = grouped.setdefault(
+            cust,
+            {
+                "customer": cust,
+                "currency": base_curr,
+                "current_usd": 0.0,
+                "days_30": 0.0,
+                "days_60": 0.0,
+                "days_90_plus": 0.0,
+                "total": 0.0,
+            },
+        )
+        if age_days <= 30:
+            row["current_usd"] = round(row["current_usd"] + amt, 2)
+        elif age_days <= 60:
+            row["days_30"] = round(row["days_30"] + amt, 2)
+        elif age_days <= 90:
+            row["days_60"] = round(row["days_60"] + amt, 2)
+        else:
+            row["days_90_plus"] = round(row["days_90_plus"] + amt, 2)
+        row["total"] = round(row["total"] + amt, 2)
+
+    for cust, row in grouped.items():
+        row["source_currencies"] = sorted(customer_currencies.get(cust, set()))
+
+    customers = sorted(grouped.values(), key=lambda x: x["total"], reverse=True)
     return ApiResponse(
         data={
+            "currency": base_curr,
             "breakdown": customers,
+            "byCurrency": by_currency,
             "summary": {
-                "totalCurrent": total_current,
-                "total30Days": total_30,
-                "total60Days": total_60,
-                "total90Plus": total_90,
-                "grandTotal": grand_total
-            }
+                "totalCurrent": round(sum(c["current_usd"] for c in customers), 2),
+                "total30Days": round(sum(c["days_30"] for c in customers), 2),
+                "total60Days": round(sum(c["days_60"] for c in customers), 2),
+                "total90Plus": round(sum(c["days_90_plus"] for c in customers), 2),
+                "grandTotal": round(sum(c["total"] for c in customers), 2),
+            },
         },
-        message="Buyer Aging Report calculated"
+        message="Buyer Aging Report calculated from live invoices (converted to base currency)",
     )

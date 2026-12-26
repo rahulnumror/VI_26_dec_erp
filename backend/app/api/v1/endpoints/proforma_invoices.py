@@ -1,6 +1,8 @@
 import time
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import List, Optional
+from ....core.database import db_manager
 from ....repositories import get_repository
 from ....core.deps import require_permissions
 from ....models.common import ApiResponse
@@ -8,6 +10,13 @@ from ....models.proforma_invoice import (
     ProformaInvoiceCreate, ProformaInvoiceUpdate, ProformaInvoiceResponse,
     ProformaInvoiceItemCreate, ProformaInvoiceItemResponse
 )
+
+
+def _compute_advance_usd(grand_total: float, advance_value: float, advance_type: Optional[str]) -> float:
+    adv = float(advance_value or 0.0)
+    if str(advance_type or "").upper() == "PERCENT":
+        return round(grand_total * (max(0.0, min(adv, 100.0)) / 100.0), 2)
+    return round(max(0.0, adv), 2)
 
 router = APIRouter(prefix="/proforma-invoices", tags=["Proforma Invoices"])
 pi_repo = get_repository("proforma_invoices")
@@ -63,8 +72,12 @@ def get_proforma_invoice(pi_id: str):
 @router.post("", response_model=ApiResponse[ProformaInvoiceResponse], status_code=201, dependencies=[Depends(require_permissions("EXPORTPIS_CREATE"))])
 def create_proforma_invoice(pi_in: ProformaInvoiceCreate):
     ts = int(time.time() * 1000) % 100000
-    pi_id = f"PI-{ts}"
-    pi_no = pi_in.pi_no or f"EXP/IV/ES/2026-{ts % 1000:03d}"
+    pi_id = f"PI-{uuid.uuid4().hex[:8].upper()}"
+    if pi_in.pi_no:
+        pi_no = pi_in.pi_no
+    else:
+        from .studio import get_next_document_number
+        pi_no = get_next_document_number("PI")
 
     # Calculate item totals
     grand_total_usd = 0.0
@@ -87,9 +100,10 @@ def create_proforma_invoice(pi_in: ProformaInvoiceCreate):
             "remarks": item.remarks,
         })
 
-    rate = pi_in.exchange_rate or 26244.07
-    grand_total_vnd = round(grand_total_usd * rate, 2)
-    to_be_paid = grand_total_usd - (pi_in.advance_amount or 0.0)
+    rate = float(pi_in.exchange_rate or 26244.07)
+    adv_usd = _compute_advance_usd(grand_total_usd, pi_in.advance_amount or 0.0, pi_in.advance_type)
+    to_be_paid = max(0.0, round(grand_total_usd - adv_usd, 2))
+    grand_total_vnd = round(to_be_paid * rate, 2) if adv_usd > 0 else round(grand_total_usd * rate, 2)
 
     pi_data = pi_in.model_dump(exclude={"items"})
     pi_data.update({
@@ -97,7 +111,7 @@ def create_proforma_invoice(pi_in: ProformaInvoiceCreate):
         "pi_no": pi_no,
         "grand_total_usd": round(grand_total_usd, 2),
         "grand_total_vnd": grand_total_vnd,
-        "to_be_paid": round(to_be_paid, 2),
+        "to_be_paid": to_be_paid,
     })
 
     created_pi = pi_repo.create(pi_data)
@@ -120,20 +134,16 @@ def update_proforma_invoice(pi_id: str, updates: ProformaInvoiceUpdate):
         raise HTTPException(status_code=404, detail=f"Proforma Invoice {pi_id} not found")
 
     up_data = updates.model_dump(exclude_unset=True, exclude={"items"})
+    grand_total_usd = float(existing.get("grand_total_usd") or 0.0)
     if updates.items is not None:
-        # Recreate items
-        old_items = pi_items_repo.get_all(filters={"pi_id": pi_id}, limit=200)
-        for oi in old_items:
-            pi_items_repo.delete(oi["id"])
-
         grand_total_usd = 0.0
-        ts = int(time.time() * 1000) % 100000
-        new_items = []
+        suffix = uuid.uuid4().hex[:8].upper()
+        new_item_recs = []
         for idx, item in enumerate(updates.items):
-            item_amount = item.amount_usd or (item.quantity * item.rate_usd)
+            item_amount = item.amount_usd if item.amount_usd is not None else (item.quantity * item.rate_usd)
             grand_total_usd += item_amount
-            rec = {
-                "id": f"PII-{ts}-{idx + 1}",
+            new_item_recs.append({
+                "id": f"PII-{suffix}-{idx + 1}",
                 "pi_id": pi_id,
                 "product_id": item.product_id,
                 "product_name": item.product_name,
@@ -144,13 +154,26 @@ def update_proforma_invoice(pi_id: str, updates: ProformaInvoiceUpdate):
                 "rate_usd": item.rate_usd,
                 "amount_usd": round(item_amount, 2),
                 "remarks": item.remarks,
-            }
-            new_items.append(pi_items_repo.create(rec))
+            })
+        with db_manager.transaction() as tx:
+            tx.execute("DELETE FROM proforma_invoice_items WHERE pi_id = ?", [pi_id])
+            for rec in new_item_recs:
+                cols = list(rec.keys())
+                placeholders = ", ".join(["?"] * len(cols))
+                tx.execute(
+                    f"INSERT INTO proforma_invoice_items ({', '.join(cols)}) VALUES ({placeholders})",
+                    [rec[c] for c in cols],
+                )
         up_data["grand_total_usd"] = round(grand_total_usd, 2)
-        rate = up_data.get("exchange_rate") or existing.get("exchange_rate") or 26244.07
-        up_data["grand_total_vnd"] = round(grand_total_usd * rate, 2)
-        adv = up_data.get("advance_amount", existing.get("advance_amount", 0.0))
-        up_data["to_be_paid"] = round(grand_total_usd - adv, 2)
+
+    if any(k in up_data for k in ("grand_total_usd", "exchange_rate", "advance_amount", "advance_type")):
+        rate = float(up_data.get("exchange_rate") or existing.get("exchange_rate") or 26244.07)
+        adv_val = up_data.get("advance_amount", existing.get("advance_amount", 0.0))
+        adv_type = up_data.get("advance_type", existing.get("advance_type"))
+        adv_usd = _compute_advance_usd(grand_total_usd, adv_val, adv_type)
+        to_be_paid = max(0.0, round(grand_total_usd - adv_usd, 2))
+        up_data["to_be_paid"] = to_be_paid
+        up_data["grand_total_vnd"] = round(to_be_paid * rate, 2) if adv_usd > 0 else round(grand_total_usd * rate, 2)
 
     updated = pi_repo.update(pi_id, up_data)
     items = pi_items_repo.get_all(filters={"pi_id": pi_id}, limit=100)

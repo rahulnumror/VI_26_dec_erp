@@ -7,6 +7,7 @@ import {
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import DocumentGeneratorModal from './DocumentGeneratorModal';
+import CustomFieldsPanel from '../common/CustomFieldsPanel';
 
 // ─── helpers ───────────────────────────────────────────────────────────────
 const getInitials = (name = '') =>
@@ -208,7 +209,7 @@ export default function EmployeeProfile({ employee, onClose, onEditRequest, init
   // ── fetch leave balance on mount ──
   useEffect(() => {
     (async () => {
-      const data = await api._request('GET', `/employees/${employee.id}/leave-balance`);
+      const data = await api.getLeaveBalance(employee.id);
       if (data) setLeaveBalance(data);
       else setLeaveBalance({ annual_used: 3, sick_used: 1, casual_used: 0 }); // mock fallback
     })();
@@ -268,7 +269,13 @@ export default function EmployeeProfile({ employee, onClose, onEditRequest, init
     setOnboarding(prev =>
       prev.map(i => i.id === itemId ? { ...i, completed: !i.completed } : i)
     );
-    await api._request('PATCH', `/employees/${empId}/onboarding/${itemId}/toggle`);
+    const res = await api.toggleOnboardingItem(empId, itemId);
+    if (!res) {
+      setOnboarding(prev =>
+        prev.map(i => i.id === itemId ? { ...i, completed: !i.completed } : i)
+      );
+      notify('error', 'Failed to update onboarding checklist item.');
+    }
   };
 
   // ── deactivate ──
@@ -394,6 +401,9 @@ export default function EmployeeProfile({ employee, onClose, onEditRequest, init
           {/* ════════════ OVERVIEW ════════════ */}
           {activeTab === 'overview' && (
             <div className="space-y-4">
+              {employee?.id && (
+                <CustomFieldsPanel entityType="employee" entityId={employee.id} />
+              )}
               {/* Info cards grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 {/* Personal Info */}
@@ -1292,6 +1302,7 @@ export default function EmployeeProfile({ employee, onClose, onEditRequest, init
 
             {/* Printable Statement Sheet */}
             <div className="border border-slate-200 rounded-lg p-5 space-y-4 bg-slate-50/40 text-xs">
+              <div className="print-document space-y-4">
               {/* Header */}
               <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                 <div>
@@ -1333,9 +1344,15 @@ export default function EmployeeProfile({ employee, onClose, onEditRequest, init
               <div className="p-2.5 bg-blue-50/60 rounded border border-blue-100 text-[11px] space-y-1">
                 <span className="font-bold text-[#1E40AF] uppercase block text-[10px]">No-Dues Departmental Sign-Off:</span>
                 <div className="grid grid-cols-3 gap-2 text-center text-[10px]">
-                  <span className="bg-white p-1 rounded border border-blue-200 font-bold text-emerald-700">IT: CLEARED ✓</span>
-                  <span className="bg-white p-1 rounded border border-blue-200 font-bold text-emerald-700">FINANCE: CLEARED ✓</span>
-                  <span className="bg-white p-1 rounded border border-blue-200 font-bold text-emerald-700">ADMIN: CLEARED ✓</span>
+                  <span className={`bg-white p-1 rounded border font-bold ${exitData.it_clearance ? 'border-emerald-200 text-emerald-700' : 'border-amber-200 text-amber-700'}`}>
+                    IT: {exitData.it_clearance ? 'CLEARED ✓' : 'PENDING'}
+                  </span>
+                  <span className={`bg-white p-1 rounded border font-bold ${exitData.finance_clearance ? 'border-emerald-200 text-emerald-700' : 'border-amber-200 text-amber-700'}`}>
+                    FINANCE: {exitData.finance_clearance ? 'CLEARED ✓' : 'PENDING'}
+                  </span>
+                  <span className={`bg-white p-1 rounded border font-bold ${exitData.admin_clearance ? 'border-emerald-200 text-emerald-700' : 'border-amber-200 text-amber-700'}`}>
+                    ADMIN: {exitData.admin_clearance ? 'CLEARED ✓' : 'PENDING'}
+                  </span>
                 </div>
               </div>
 
@@ -1415,6 +1432,7 @@ export default function EmployeeProfile({ employee, onClose, onEditRequest, init
                   <div className="border-b border-slate-300 h-8 mb-1" />
                   <span>CFO / Finance Controller</span>
                 </div>
+              </div>
               </div>
             </div>
 

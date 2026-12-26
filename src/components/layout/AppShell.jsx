@@ -15,11 +15,17 @@ import TodoPlanner from '../workspace/TodoPlanner';
 import ReportsView from '../analytics/ReportsView';
 import MastersAdminView from '../admin/MastersAdminView';
 import UserManagementView from '../admin/UserManagementView';
+import SettingsStudioView from '../admin/SettingsStudioView';
+import LowCodeStudioView from '../admin/LowCodeStudioView';
+import CustomAppRunnerView from '../apps/CustomAppRunnerView';
+import DocsCenterView from '../docs/DocsCenterView';
+import api from '../../services/api';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
 import RecruitmentView from '../recruitment/RecruitmentView';
 import PerformanceView from '../performance/PerformanceView';
 import EmployeePortal from '../portal/EmployeePortal';
 import { useAuth } from '../../context/AuthContext';
-import { getDefaultLandingTab } from '../../utils/rbac';
+import { getDefaultLandingTab, canUseDevMode } from '../../utils/rbac';
 import ErrorBoundary from '../common/ErrorBoundary';
 import ProcurementView from '../procurement/ProcurementView';
 import FinanceView from '../finance/FinanceView';
@@ -31,12 +37,20 @@ import TransactionsView from '../transactions/TransactionsView';
 import AccountsView from '../accounts/AccountsView';
 import DriverEntryView from '../operations/DriverEntryView';
 import AiCopilotDrawer from '../copilot/AiCopilotDrawer';
+import CommandPalette from './CommandPalette';
+import ApprovalInboxDrawer from './ApprovalInboxDrawer';
+import RecordQuickViewDrawer from './RecordQuickViewDrawer';
 import { Sparkles } from 'lucide-react';
 
 export default function AppShell() {
-  const { user, normalizedRole, permissions, canAccessTab } = useAuth();
+  const { user, normalizedRole, permissions, canAccessTab, hasPermission } = useAuth();
+  const { branding, isModuleEnabled, getMenuLabel } = useBusinessConfig();
   const [activeTab, setActiveTab] = useState(() => getDefaultLandingTab(user));
   const [activeSubTab, setActiveSubTab] = useState(null);
+  const [historyState, setHistoryState] = useState(() => ({
+    items: [{ tab: getDefaultLandingTab(user), subTab: null }],
+    index: 0,
+  }));
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(() => {
     if (typeof window !== 'undefined') {
       return window.innerWidth < 1200;
@@ -44,6 +58,99 @@ export default function AppShell() {
     return false;
   });
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
+  const [isPaletteOpen, setIsPaletteOpen] = useState(false);
+  const [isInboxOpen, setIsInboxOpen] = useState(false);
+  const [inboxCount, setInboxCount] = useState(0);
+  const [previewTarget, setPreviewTarget] = useState(null);
+  const [publishedApps, setPublishedApps] = useState([]);
+  const canDev = canUseDevMode(user);
+  const canInbox = hasPermission('APPROVAL_INBOX_ACCESS');
+  const recentKey = `erp_recent_tabs_v1_${user?.id || user?.email || 'default'}`;
+  const [recentTabs, setRecentTabs] = useState(() => {
+    try {
+      const raw = localStorage.getItem(recentKey);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  useEffect(() => {
+    if (!user || !canInbox) {
+      setInboxCount(0);
+      return;
+    }
+    let mounted = true;
+    api.getApprovalInbox().then((res) => {
+      if (mounted && res && typeof res.total === 'number') setInboxCount(res.total);
+    });
+    return () => { mounted = false; };
+  }, [user?.id, canInbox]);
+
+  useEffect(() => {
+    const onOpenDrawer = (e) => {
+      if (e?.detail?.entityType && e?.detail?.entityId) {
+        setPreviewTarget({ entityType: e.detail.entityType, entityId: e.detail.entityId });
+      }
+    };
+    window.addEventListener('erp:open_record_drawer', onOpenDrawer);
+    return () => window.removeEventListener('erp:open_record_drawer', onOpenDrawer);
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setPublishedApps([]);
+      return;
+    }
+    let active = true;
+    const loadPub = async () => {
+      const list = await api.listPublishedApps();
+      if (active) setPublishedApps(Array.isArray(list) ? list : []);
+    };
+    loadPub();
+    const onPubUpdate = () => loadPub();
+    window.addEventListener('erp:published_apps_updated', onPubUpdate);
+    return () => {
+      active = false;
+      window.removeEventListener('erp:published_apps_updated', onPubUpdate);
+    };
+  }, [user?.id, user?.role, user?.secondary_roles, user?.status]);
+  const [devMode, setDevMode] = useState(() => {
+    try {
+      return localStorage.getItem('erp_dev_mode_enabled') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const effectiveDevMode = canDev && devMode;
+
+  const handleToggleDevMode = (nextVal) => {
+    if (!canDev) return;
+    const val = typeof nextVal === 'boolean' ? nextVal : !devMode;
+    setDevMode(val);
+    try {
+      localStorage.setItem('erp_dev_mode_enabled', val ? 'true' : 'false');
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  useEffect(() => {
+    const onGlobalKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setIsPaletteOpen((v) => !v);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j' && isModuleEnabled('ai_copilot')) {
+        e.preventDefault();
+        setIsCopilotOpen((v) => !v);
+      } else if ((e.metaKey || e.ctrlKey) && e.key === '\\') {
+        e.preventDefault();
+        setIsSidebarCollapsed((v) => !v);
+      }
+    };
+    window.addEventListener('keydown', onGlobalKey);
+    return () => window.removeEventListener('keydown', onGlobalKey);
+  }, []);
 
   useEffect(() => {
     const handleResize = () => {
@@ -63,18 +170,87 @@ export default function AppShell() {
   }, [user?.id, user?.role, user?.secondary_roles, user?.status]);
 
   const handleSelectTab = (tab, subTab = null) => {
+    if ((tab === 'docs' || tab === 'builder') && canDev && !devMode) {
+      handleToggleDevMode(true);
+    }
     setActiveTab(tab);
     setActiveSubTab(subTab);
+    setHistoryState((prev) => {
+      const sliced = prev.items.slice(0, prev.index + 1);
+      const last = sliced[sliced.length - 1];
+      if (last && last.tab === tab && (last.subTab || null) === (subTab || null)) {
+        return prev;
+      }
+      const nextItems = [...sliced, { tab, subTab }].slice(-30);
+      return { items: nextItems, index: nextItems.length - 1 };
+    });
+    if (tab) {
+      setRecentTabs((prev) => {
+        const next = [tab, ...prev.filter((t) => t !== tab)].slice(0, 5);
+        try { localStorage.setItem(recentKey, JSON.stringify(next)); } catch {}
+        return next;
+      });
+    }
   };
 
+  const canGoBack = historyState.index > 0;
+  const canGoForward = historyState.index < historyState.items.length - 1;
+
+  const handleGoBack = () => {
+    setHistoryState((prev) => {
+      if (prev.index <= 0) return prev;
+      const nextIdx = prev.index - 1;
+      const entry = prev.items[nextIdx];
+      if (entry) {
+        setActiveTab(entry.tab);
+        setActiveSubTab(entry.subTab || null);
+      }
+      return { ...prev, index: nextIdx };
+    });
+  };
+
+  const handleGoForward = () => {
+    setHistoryState((prev) => {
+      if (prev.index >= prev.items.length - 1) return prev;
+      const nextIdx = prev.index + 1;
+      const entry = prev.items[nextIdx];
+      if (entry) {
+        setActiveTab(entry.tab);
+        setActiveSubTab(entry.subTab || null);
+      }
+      return { ...prev, index: nextIdx };
+    });
+  };
+
+  useEffect(() => {
+    const onAltArrow = (e) => {
+      if (e.altKey && e.key === 'ArrowLeft') {
+        e.preventDefault();
+        handleGoBack();
+      } else if (e.altKey && e.key === 'ArrowRight') {
+        e.preventDefault();
+        handleGoForward();
+      }
+    };
+    window.addEventListener('keydown', onAltArrow);
+    return () => window.removeEventListener('keydown', onAltArrow);
+  }, []);
+
   const getModuleTitle = (tab) => {
+    if (String(tab || '').startsWith('custom_app:')) {
+      const ekey = String(tab).slice('custom_app:'.length);
+      const hit = publishedApps.find((a) => a.entity_key === ekey);
+      return (hit?.label || ekey.replace(/_/g, ' ')).toUpperCase();
+    }
+    const custom = branding?.menu_labels?.[tab];
+    if (custom && String(custom).trim()) return String(custom).trim().toUpperCase();
     switch (tab) {
       case 'employee_portal': return 'EMPLOYEE SELF SERVICE & DAILY HOURS PORTAL';
       case 'main': return 'EXPORT ADMIN DASHBOARD';
       case 'import_dashboard': return 'IMPORT ENTERPRISE DASHBOARD';
       case 'hr_dashboard':
       case 'hr_dashboard_tab': return 'HR & WORKFORCE DASHBOARD';
-      case 'employees': return 'SOLEX EMPLOYEE DIRECTORY';
+      case 'employees': return `${branding?.company_short_name || 'ERP'} EMPLOYEE DIRECTORY`;
       case 'export': return 'GLOBAL EXPORT OPERATIONS';
       case 'procurement': return 'PROCUREMENT & PURCHASE ORDERS';
       case 'finance':
@@ -102,9 +278,12 @@ export default function AppShell() {
       case 'my_day': return 'MY DAILY AGENDA';
       case 'workspace': return 'ENTERPRISE WORKSPACE';
       case 'user_mgmt': return 'USER MANAGEMENT — ROLES & PERMISSIONS';
+      case 'settings_studio': return 'BUSINESS SETTINGS & BRANDING STUDIO';
+      case 'builder': return 'LOW-CODE APP BUILDER';
+      case 'docs': return 'DOCS & SOP';
       case 'recruitment': return 'TALENT ACQUISITION & RECRUITMENT';
       case 'performance': return 'PERFORMANCE & APPRAISALS';
-      default: return 'SOILEX LIFE SCIENCE';
+      default: return branding?.company_name || 'ERP WORKSPACE';
     }
   };
 
@@ -125,7 +304,8 @@ export default function AppShell() {
       );
     }
 
-    if (!canAccessTab(activeTab)) {
+    const isCustomAppTab = String(activeTab || '').startsWith('custom_app:');
+    if (!isCustomAppTab && !canAccessTab(activeTab)) {
       const safeLanding = getDefaultLandingTab(user);
       return (
         <div className="p-8 max-w-xl mx-auto my-12 bg-white rounded-xl border border-amber-200 shadow-sm text-center space-y-4">
@@ -157,6 +337,67 @@ export default function AppShell() {
           </div>
         </div>
       );
+    }
+
+    if (!isCustomAppTab && activeTab !== 'docs' && activeTab !== 'builder' && activeTab !== 'settings_studio' && activeTab !== 'user_mgmt' && activeTab !== 'masters' && activeTab !== 'main' && activeTab !== 'employee_portal') {
+      const tabToModuleFlag = {
+        import_dashboard: 'import_dashboard',
+        import: 'import',
+        export: 'export',
+        proforma_invoice: 'proforma_invoice',
+        procurement: 'procurement',
+        operations: 'operations',
+        inventory: 'inventory',
+        finance: 'finance',
+        sales_orders: 'finance',
+        transactions: 'transactions',
+        accounts: 'accounts',
+        products: 'products',
+        buyers: 'partners',
+        suppliers: 'partners',
+        brokers: 'partners',
+        hr_dashboard: 'hr',
+        hr_dashboard_tab: 'hr',
+        employees: 'hr',
+        attendance: 'hr',
+        payroll: 'payroll',
+        assets: 'assets',
+        performance: 'performance',
+        recruitment: 'recruitment',
+        reports: 'reports',
+        visits: 'visits',
+        driver_entry: 'driver_entry',
+        todo: 'workspace',
+        my_day: 'workspace',
+        next_7_days: 'workspace',
+        workspace: 'workspace',
+        calendar: 'calendar',
+      };
+      const modFlag = tabToModuleFlag[activeTab];
+      if (modFlag && !isModuleEnabled(modFlag)) {
+        return (
+          <div className="p-8 max-w-xl mx-auto my-12 rounded-xl border text-center space-y-3" style={{ backgroundColor: 'var(--erp-surface)', borderColor: 'var(--erp-border)' }}>
+            <h2 className="text-base font-bold uppercase tracking-wide" style={{ color: 'var(--erp-text)' }}>
+              Module Disabled
+            </h2>
+            <p className="text-xs" style={{ color: 'var(--erp-text-muted)' }}>
+              The <strong>{modFlag.replace(/_/g, ' ')}</strong> module is currently turned off in <strong>Settings Studio → Modules &amp; HR Quotas</strong>.
+            </p>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('settings_studio')}
+              className="px-4 py-2 text-white rounded-lg text-xs font-bold"
+              style={{ backgroundColor: 'var(--erp-primary)' }}
+            >
+              Open Settings Studio
+            </button>
+          </div>
+        );
+      }
+    }
+
+    if (isCustomAppTab) {
+      return <CustomAppRunnerView entityKey={String(activeTab).slice('custom_app:'.length)} />;
     }
 
     switch (activeTab) {
@@ -213,15 +454,21 @@ export default function AppShell() {
       case 'my_day':
         return <TodoPlanner isMyDay={true} />;
       case 'reports':
-        return <ReportsView isVisits={false} />;
+        return <ReportsView isVisits={false} initialSubTab={activeSubTab} />;
       case 'visits':
-        return <ReportsView isVisits={true} />;
+        return <ReportsView isVisits={true} initialSubTab={activeSubTab} />;
       case 'driver_entry':
         return <DriverEntryView />;
       case 'masters':
         return <MastersAdminView viewType="masters" initialTab={activeSubTab} />;
       case 'user_mgmt':
         return <UserManagementView initialSubTab={activeSubTab || 'permissions'} onSwitchSuccess={(u) => handleSelectTab(getDefaultLandingTab(u))} />;
+      case 'settings_studio':
+        return <SettingsStudioView />;
+      case 'builder':
+        return <LowCodeStudioView onNavigate={handleSelectTab} />;
+      case 'docs':
+        return <DocsCenterView onNavigate={handleSelectTab} />;
       case 'recruitment':
         return <RecruitmentView onNavigate={handleSelectTab} />;
       case 'performance':
@@ -232,7 +479,7 @@ export default function AppShell() {
   };
 
   return (
-    <div style={{ backgroundColor: 'var(--erp-bg)' }} className="min-h-screen flex w-full max-w-full overflow-x-hidden transition-colors duration-200">
+    <div style={{ backgroundColor: 'var(--erp-bg)' }} className="min-h-screen flex w-full max-w-full overflow-x-clip transition-colors duration-200">
       {/* Sidebar Navigation */}
       <Sidebar 
         activeTab={activeTab}
@@ -240,46 +487,64 @@ export default function AppShell() {
         onSelectTab={handleSelectTab}
         isCollapsed={isSidebarCollapsed}
         onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+        canDev={canDev}
+        devMode={effectiveDevMode}
+        publishedApps={publishedApps}
+        recentTabs={recentTabs}
       />
 
-      {/* Main Content Area */}
-      <div 
-        className={`flex-1 flex flex-col min-h-screen min-w-0 w-full max-w-full overflow-x-hidden transition-all duration-300 ${
-          isSidebarCollapsed ? 'ml-[72px]' : 'ml-[258px]'
-        }`}
+      {/* Main Content Area — exact viewport remainder so horizontal bars & Tabs never overflow */}
+      <div
+        style={{
+          marginLeft: isSidebarCollapsed ? '72px' : '258px',
+          width: isSidebarCollapsed ? 'calc(100% - 72px)' : 'calc(100% - 258px)',
+        }}
+        className="flex flex-col min-h-screen min-w-0 max-w-full overflow-x-clip transition-all duration-300"
       >
         <Navbar 
+          activeTab={activeTab}
           currentModule={getModuleTitle(activeTab)}
           onSelectModule={handleSelectTab}
+          onOpenSearch={() => setIsPaletteOpen(true)}
           isSidebarCollapsed={isSidebarCollapsed}
           onToggleSidebar={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+          canDev={canDev}
+          devMode={effectiveDevMode}
+          onToggleDevMode={handleToggleDevMode}
+          onOpenInbox={() => setIsInboxOpen(true)}
+          inboxCount={inboxCount}
+          canGoBack={canGoBack}
+          canGoForward={canGoForward}
+          onGoBack={handleGoBack}
+          onGoForward={handleGoForward}
         />
 
-        <main className="flex-1 min-w-0 w-full max-w-full overflow-x-hidden">
+        <main className="flex-1 min-w-0 w-full max-w-full overflow-x-clip">
           <ErrorBoundary
             key={`${activeTab}-${activeSubTab || 'root'}`}
             fallbackMessage="An unexpected issue occurred while rendering this module. You can reload or navigate back to the home overview."
-            onNavigateHome={() => handleSelectTab(user?.role === 'EMPLOYEE' ? 'employee_portal' : 'main')}
+            onNavigateHome={() => handleSelectTab(getDefaultLandingTab(user))}
           >
             {renderContent()}
           </ErrorBoundary>
         </main>
       </div>
 
-      {/* Floating AI Copilot Trigger Pill */}
-      <div className="fixed bottom-5 right-5 z-40">
+      {/* Floating AI Copilot Trigger Pill (controlled by Settings Studio module flag) */}
+      {isModuleEnabled('ai_copilot') && (
+      <div className="fixed bottom-5 right-5 z-40 no-print">
         <button
           onClick={() => setIsCopilotOpen(true)}
-          style={{ background: 'linear-gradient(135deg, #0369a1 0%, #0284c7 50%, #2563eb 100%)' }}
+          style={{ background: 'linear-gradient(135deg, var(--erp-primary-hover) 0%, var(--erp-primary) 100%)' }}
           className="group flex items-center space-x-2.5 px-4 py-2.5 text-white rounded-full shadow-lg hover:shadow-xl hover:scale-105 transition-all border border-sky-300/40"
-          title="Open Soliexlifesciences Executive AI Copilot"
+          title="Open Executive AI Copilot"
         >
           <div className="w-6 h-6 rounded-full bg-amber-400/20 text-amber-300 flex items-center justify-center">
             <Sparkles className="w-3.5 h-3.5 animate-pulse" />
           </div>
           <div className="flex flex-col text-left">
             <span className="text-xs font-bold tracking-wide flex items-center gap-1.5">
-              SOILEX Copilot
+              {branding?.company_short_name || 'ERP'} Copilot
               <span className="text-[9px] px-1.5 py-0.2 rounded bg-amber-400/20 text-amber-300 font-mono font-normal">
                 AI
               </span>
@@ -290,11 +555,39 @@ export default function AppShell() {
           </div>
         </button>
       </div>
+      )}
 
       {/* AI Copilot Drawer */}
-      <AiCopilotDrawer 
-        isOpen={isCopilotOpen} 
-        onClose={() => setIsCopilotOpen(false)} 
+      <AiCopilotDrawer
+        isOpen={isCopilotOpen}
+        onClose={() => setIsCopilotOpen(false)}
+        onNavigate={handleSelectTab}
+        onOpenInbox={() => setIsInboxOpen(true)}
+      />
+
+      {/* Global ERP Command Palette (Cmd+K / Ctrl+K) */}
+      <CommandPalette
+        open={isPaletteOpen}
+        onClose={() => setIsPaletteOpen(false)}
+        onSelect={handleSelectTab}
+        canDev={canDev}
+        publishedApps={publishedApps}
+      />
+
+      {/* Unified Approval & Alerts Inbox Drawer */}
+      <ApprovalInboxDrawer
+        isOpen={isInboxOpen}
+        onClose={() => setIsInboxOpen(false)}
+        onNavigate={handleSelectTab}
+        onOpenPreview={(t) => setPreviewTarget(t)}
+        onInboxChanged={(cnt) => setInboxCount(cnt)}
+      />
+
+      {/* Slide-Over Record Quick-View Drawer with Embedded Activity Timeline */}
+      <RecordQuickViewDrawer
+        target={previewTarget}
+        onClose={() => setPreviewTarget(null)}
+        onNavigate={handleSelectTab}
       />
     </div>
   );

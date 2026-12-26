@@ -1,31 +1,72 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { Printer, X, FileText, Ship, Package, CheckCircle2 } from 'lucide-react';
+import api from '../../services/api';
+import AttachmentsPanel from '../common/AttachmentsPanel';
 
 export default function OrderExecutionModal({ order, onClose }) {
+  const [execRows, setExecRows] = useState([]);
+  const [containers, setContainers] = useState([]);
+  const [docSubs, setDocSubs] = useState([]);
+  const [loadingDetails, setLoadingDetails] = useState(true);
+
+  const isSO = Boolean(order?.so_number || order?.customer_name);
+  const docLabel = isSO ? 'SO NUMBER' : 'PO NUMBER';
+  const docNumber = order?.so_number || order?.po_number || order?.po_no || '';
+  const partyLabel = isSO ? 'BUYER / CUSTOMER' : 'SUPPLIER';
+  const partyName = order?.customer_name || order?.buyer_name || order?.supplier_name || '—';
+  const managerLabel = isSO ? 'SALES MANAGER' : 'PURCHASE MANAGER';
+  const managerName = order?.salesperson || order?.purchase_manager || '—';
+  const contractNo = order?.contract_no || order?.customer_po_number || '';
+
+  useEffect(() => {
+    if (!order) return;
+    let active = true;
+    const loadRelated = async () => {
+      setLoadingDetails(true);
+      try {
+        const searchKey = docNumber || contractNo || '';
+        const [exRes, ctRes, dsRes] = await Promise.allSettled([
+          api.getOrderExecutions('ALL', searchKey),
+          api.getContainers ? api.getContainers() : Promise.resolve([]),
+          api.getDocumentSubmissions('ALL', searchKey),
+        ]);
+        if (!active) return;
+        const exRaw = exRes.status === 'fulfilled' ? exRes.value : null;
+        const exData = exRaw?.data?.executions || exRaw?.executions || (Array.isArray(exRaw?.data) ? exRaw.data : []);
+        setExecRows(exData);
+
+        const ctRaw = ctRes.status === 'fulfilled' ? ctRes.value : [];
+        const ctList = Array.isArray(ctRaw) ? ctRaw : (ctRaw?.data || []);
+        const matchedCt = ctList.filter((c) => {
+          const hay = `${c.contract_no || ''} ${c.bl_no || ''} ${c.booking_no || ''} ${c.po_no || ''}`.toLowerCase();
+          return (
+            (contractNo && hay.includes(contractNo.toLowerCase())) ||
+            (docNumber && hay.includes(docNumber.toLowerCase())) ||
+            exData.some((e) => e.container_no && c.container_no === e.container_no)
+          );
+        });
+        setContainers(matchedCt);
+
+        const dsRaw = dsRes.status === 'fulfilled' ? dsRes.value : [];
+        setDocSubs(Array.isArray(dsRaw) ? dsRaw : (dsRaw?.data || []));
+      } catch {
+        // leave empty on error — never show fake data
+      } finally {
+        if (active) setLoadingDetails(false);
+      }
+    };
+    loadRelated();
+    return () => { active = false; };
+  }, [order, docNumber, contractNo]);
+
   if (!order) return null;
 
   const handlePrint = () => {
     window.print();
   };
 
-  const isSO = Boolean(order.so_number || order.customer_name);
-  const docLabel = isSO ? 'SO NUMBER' : 'PO NUMBER';
-  const docNumber = order.so_number || order.po_number || 'IMP/IV/PO/2026-4';
-  const partyLabel = isSO ? 'BUYER / CUSTOMER' : 'SUPPLIER';
-  const partyName = order.customer_name || order.buyer_name || order.supplier_name || 'JOY MA TARA AGRO OIL';
-  const managerLabel = isSO ? 'SALES MANAGER' : 'PURCHASE MANAGER';
-  const managerName = order.salesperson || order.purchase_manager || 'SKUMAR.PURCHASE';
-  const contractNo = order.contract_no || order.customer_po_number || 'JMT-D29-25-26';
-
-  const defaultContainers = [
-    { id: 1, net: '28.63', containerNo: 'BSIU9576695', sealNo: 'OOLKHJ5283', gross: '28.68' },
-    { id: 2, net: '28.64', containerNo: 'OOCU6981532', sealNo: 'OOLKHJ5281', gross: '28.69' },
-    { id: 3, net: '28.70', containerNo: 'TOPU7730997', sealNo: 'OOLKHJ5285', gross: '28.82' },
-    { id: 4, net: '28.60', containerNo: 'OOCU9501030', sealNo: 'OOLKHJ5284', gross: '28.65' },
-    { id: 5, net: '28.62', containerNo: 'OOCU8252566', sealNo: 'OOLKHJ5280', gross: '28.67' },
-    { id: 6, net: '28.62', containerNo: 'CSNU7523087', sealNo: 'OOLKHJ5282', gross: '28.68' },
-    { id: 7, net: '28.62', containerNo: 'CSLU6043635', sealNo: 'OOLKHJ5286', gross: '28.67' },
-  ];
+  const exec = execRows[0] || null;
+  const docSub = docSubs[0] || null;
 
   return (
     <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-start justify-center p-3 sm:p-6 overflow-y-auto">
@@ -38,8 +79,8 @@ export default function OrderExecutionModal({ order, onClose }) {
           </button>
         </div>
 
-        {/* Printable Order Details Body (Exact Match to Screenshots 5, 6, 10) */}
-        <div className="p-8 space-y-8 text-xs text-slate-800">
+        {/* Printable Order Details Body */}
+        <div className="print-document p-8 space-y-8 text-xs text-slate-800">
           {/* ─── SECTION 1: PO / SO HEADER (Screenshot 6) ─── */}
           <div className="space-y-4">
             <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">{isSO ? 'SO:' : 'PO:'}</h3>
@@ -150,121 +191,136 @@ export default function OrderExecutionModal({ order, onClose }) {
             </div>
           </div>
 
-          {/* ─── SECTION 3: EXECUTION 1: (Screenshot 5) ─── */}
+          {/* ─── SECTION 3: EXECUTION (Live DuckDB) ─── */}
           <div className="space-y-4 pt-4 border-t border-slate-200">
-            <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">EXECUTION 1:</h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-6 text-[11px]">
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">EXECUTION NUMBER</span>
-                <span className="font-bold text-slate-900">IMP/IV/OE/2026-3</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">DATE</span>
-                <span className="font-bold text-slate-900">07-04-2026</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">CONTRACT/PI NO.</span>
-                <span className="font-bold text-slate-900">{contractNo}</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">BL NUMBER</span>
-                <span className="font-bold text-slate-900">2319762640</span>
-              </div>
-
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">INVOICE NUMBER</span>
-                <span className="font-bold text-slate-900">JMXP-061//25-26</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">PACKING LIST NO.</span>
-                <span className="font-bold text-slate-900">JMXP-061//25-26</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">ETA DATE</span>
-                <span className="font-bold text-slate-900">08-02-2026</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">ETD DATE</span>
-                <span className="font-bold text-slate-900">27-01-2026</span>
-              </div>
-
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">SHIPPING LINE</span>
-                <span className="font-bold text-slate-900">COSCO</span>
-              </div>
-              <div className="sm:col-span-3">
-                <span className="font-bold text-slate-500 uppercase block">SHIPPING DOCUMENT (PDF)</span>
-                <a href="#pdf" onClick={e => e.preventDefault()} className="text-blue-600 font-bold hover:underline">
-                  Download COSCO_Bill_of_Lading_2319762640.pdf
-                </a>
-              </div>
-            </div>
-          </div>
-
-          {/* ─── SECTION 4: CONTAINERS 1 to 7: (Screenshots 5 & 10) ─── */}
-          <div className="space-y-4 pt-4 border-t border-slate-200">
-            {defaultContainers.map((c) => (
-              <div key={c.id} className="space-y-2">
-                <h4 className="text-xs font-black text-slate-800 uppercase">CONTAINER {c.id}:</h4>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-2 gap-x-6 text-[11px] bg-slate-50 p-2.5 rounded-lg border border-slate-100">
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase block">NET WEIGHT</span>
-                    <span className="font-bold text-slate-900">{c.net} MT</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase block">CONTAINER NO.</span>
-                    <span className="font-mono font-bold text-blue-700">{c.containerNo}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase block">SEAL NO.</span>
-                    <span className="font-mono font-bold text-slate-800">{c.sealNo}</span>
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-500 uppercase block">GROSS WEIGHT</span>
-                    <span className="font-bold text-slate-900">{c.gross} MT</span>
-                  </div>
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">EXECUTION:</h3>
+            {loadingDetails ? (
+              <p className="text-[11px] text-slate-400">Loading execution milestones...</p>
+            ) : exec ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-6 text-[11px]">
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">EXECUTION ID</span>
+                  <span className="font-bold font-mono text-slate-900">{exec.id || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">DATE</span>
+                  <span className="font-bold text-slate-900">{exec.date || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">CONTRACT/PI NO.</span>
+                  <span className="font-bold text-slate-900">{exec.contract_no || contractNo || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">BL NUMBER</span>
+                  <span className="font-bold font-mono text-slate-900">{exec.bl_no || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">CONTAINER NO.</span>
+                  <span className="font-bold font-mono text-blue-700">{exec.container_no || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">QUANTITY (MT)</span>
+                  <span className="font-bold text-slate-900">{exec.quantity_mt ?? '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">STATUS</span>
+                  <span className="font-bold text-emerald-700">{exec.execution_status || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">MANAGER</span>
+                  <span className="font-bold text-slate-900">{exec.purchase_manager || managerName}</span>
                 </div>
               </div>
-            ))}
+            ) : (
+              <p className="text-[11px] text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg p-3">
+                No execution milestone recorded yet for <strong>{docNumber || contractNo || 'this order'}</strong>. Create one under Order Execution → PO Milestone Execution.
+              </p>
+            )}
           </div>
 
-          {/* ─── SECTION 5: DOCUMENT SUBMISSION: (Screenshot 10) ─── */}
+          {/* ─── SECTION 4: CONTAINERS (Live DuckDB) ─── */}
+          <div className="space-y-4 pt-4 border-t border-slate-200">
+            <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">CONTAINERS ({containers.length}):</h3>
+            {loadingDetails ? (
+              <p className="text-[11px] text-slate-400">Loading linked containers...</p>
+            ) : containers.length > 0 ? (
+              containers.map((c, idx) => (
+                <div key={c.id || idx} className="space-y-2">
+                  <h4 className="text-xs font-black text-slate-800 uppercase">CONTAINER {idx + 1}:</h4>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-2 gap-x-6 text-[11px] bg-slate-50 p-2.5 rounded-lg border border-slate-100">
+                    <div>
+                      <span className="font-bold text-slate-500 uppercase block">CONTAINER NO.</span>
+                      <span className="font-mono font-bold text-blue-700">{c.container_no || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-500 uppercase block">SEAL NO.</span>
+                      <span className="font-mono font-bold text-slate-800">{c.seal_no || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-500 uppercase block">SIZE / TYPE</span>
+                      <span className="font-bold text-slate-900">{c.size || c.container_size || '—'}</span>
+                    </div>
+                    <div>
+                      <span className="font-bold text-slate-500 uppercase block">STATUS</span>
+                      <span className="font-bold text-slate-900">{c.status || '—'}</span>
+                    </div>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-[11px] text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg p-3">
+                No containers linked to this order yet.
+              </p>
+            )}
+          </div>
+
+          {/* ─── SECTION 5: DOCUMENT SUBMISSION (Live DuckDB) ─── */}
           <div className="space-y-4 pt-4 border-t border-slate-200">
             <h3 className="text-sm font-black text-slate-900 uppercase tracking-tight">DOCUMENT SUBMISSION:</h3>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-6 text-[11px]">
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">DOC SUBMISSION NUMBER</span>
-                <span className="font-bold text-slate-900">IMP/IV/OCL/2026-3</span>
+            {loadingDetails ? (
+              <p className="text-[11px] text-slate-400">Loading document submissions...</p>
+            ) : docSub ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-6 text-[11px]">
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">DOC SUBMISSION NUMBER</span>
+                  <span className="font-bold font-mono text-slate-900">{docSub.submission_no || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">DATE</span>
+                  <span className="font-bold text-slate-900">{docSub.date || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">DOCUMENT TYPES</span>
+                  <span className="font-bold text-slate-900">{docSub.document_types || '—'}</span>
+                </div>
+                <div>
+                  <span className="font-bold text-slate-500 uppercase block">REVIEWER</span>
+                  <span className="font-bold text-slate-900">{docSub.reviewer || '—'}</span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="font-bold text-slate-500 uppercase block">STATUS</span>
+                  <span className="font-bold text-emerald-700 flex items-center space-x-1">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>{docSub.status || 'SUBMITTED'}</span>
+                  </span>
+                </div>
+                <div className="sm:col-span-2">
+                  <span className="font-bold text-slate-500 uppercase block">REMARKS</span>
+                  <span className="text-slate-700">{docSub.remarks || '—'}</span>
+                </div>
               </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">DATE</span>
-                <span className="font-bold text-slate-900">13-02-2026</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">AWB NUMBER</span>
-                <span className="font-mono font-bold text-slate-900">9950686373</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">DISPATCHED DATE</span>
-                <span className="font-bold text-slate-900">09-02-2026</span>
-              </div>
+            ) : (
+              <p className="text-[11px] text-slate-400 bg-slate-50 border border-dashed border-slate-200 rounded-lg p-3">
+                No document submission recorded yet for this order.
+              </p>
+            )}
+          </div>
 
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">ETA DATE</span>
-                <span className="font-bold text-slate-900">13-02-2026</span>
-              </div>
-              <div>
-                <span className="font-bold text-slate-500 uppercase block">RECEIVED DATE</span>
-                <span className="font-bold text-slate-900">13-02-2026</span>
-              </div>
-              <div className="sm:col-span-2">
-                <span className="font-bold text-slate-500 uppercase block">DRAFT DOCUMENT APPROVAL</span>
-                <span className="font-bold text-emerald-700 flex items-center space-x-1">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>03-02-2026 (APPROVED)</span>
-                </span>
-              </div>
-            </div>
+          <div className="print:hidden pt-4 border-t border-slate-200">
+            <AttachmentsPanel
+              entityType={isSO ? 'sales_order' : 'purchase_order'}
+              entityId={order.id || docNumber || 'order'}
+            />
           </div>
         </div>
 

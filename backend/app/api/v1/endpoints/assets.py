@@ -30,7 +30,7 @@ def get_asset_types():
     types.sort(key=lambda x: x.get("name", ""))
     return ApiResponse(data=types, message=f"Loaded {len(types)} asset types")
 
-@router.post("/types", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+@router.post("/types", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("ASSETTYPES_CREATE", "ASSETS_CREATE"))])
 def create_asset_type(payload: AssetTypeCreate):
     """Creates a new asset type / category."""
     clean_name = payload.name.strip().upper()
@@ -46,7 +46,7 @@ def create_asset_type(payload: AssetTypeCreate):
     created = type_repo.create(new_type)
     return ApiResponse(data=created, message=f"Created asset type '{clean_name}'", statusCode=201)
 
-@router.put("/types/{type_id}", response_model=ApiResponse[Dict[str, Any]])
+@router.put("/types/{type_id}", response_model=ApiResponse[Dict[str, Any]], dependencies=[Depends(require_permissions("ASSETTYPES_EDIT", "ASSETS_EDIT"))])
 def update_asset_type(type_id: str, payload: AssetTypeUpdate):
     """Updates an existing asset type / category."""
     existing = type_repo.get_by_id(type_id)
@@ -62,7 +62,7 @@ def update_asset_type(type_id: str, payload: AssetTypeUpdate):
     updated = type_repo.update(type_id, update_data)
     return ApiResponse(data=updated, message="Asset type updated successfully")
 
-@router.delete("/types/{type_id}", response_model=ApiResponse[Dict[str, Any]])
+@router.delete("/types/{type_id}", response_model=ApiResponse[Dict[str, Any]], dependencies=[Depends(require_permissions("ASSETTYPES_DELETE", "ASSETS_DELETE"))])
 def delete_asset_type(type_id: str):
     """Deletes an asset type / category."""
     existing = type_repo.get_by_id(type_id)
@@ -141,7 +141,7 @@ def get_assets(
         message=f"Retrieved {len(assets)} assets"
     )
 
-@router.post("", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+@router.post("", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("ASSETS_CREATE"))])
 def create_asset(payload: AssetCreate):
     """Creates a new enterprise asset record."""
     clean_code = payload.code.strip().upper()
@@ -165,7 +165,7 @@ def get_asset_by_id(asset_id: str):
         raise HTTPException(status_code=404, detail="Asset not found")
     return ApiResponse(data=asset, message="Asset details retrieved")
 
-@router.put("/{asset_id}", response_model=ApiResponse[Dict[str, Any]])
+@router.put("/{asset_id}", response_model=ApiResponse[Dict[str, Any]], dependencies=[Depends(require_permissions("ASSETS_EDIT"))])
 def update_asset(asset_id: str, payload: AssetUpdate):
     """Updates an existing asset record."""
     existing = asset_repo.get_by_id(asset_id)
@@ -179,7 +179,7 @@ def update_asset(asset_id: str, payload: AssetUpdate):
     updated = asset_repo.update(asset_id, update_data)
     return ApiResponse(data=updated, message="Asset record updated successfully")
 
-@router.delete("/{asset_id}", response_model=ApiResponse[Dict[str, Any]])
+@router.delete("/{asset_id}", response_model=ApiResponse[Dict[str, Any]], dependencies=[Depends(require_permissions("ASSETS_DELETE"))])
 def delete_asset(asset_id: str):
     """Deletes an asset record."""
     existing = asset_repo.get_by_id(asset_id)

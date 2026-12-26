@@ -1,11 +1,19 @@
 import React, { useState } from 'react';
 import { FileText, Printer, Download, Check, X, Building2, Award, Briefcase } from 'lucide-react';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { useFeedback } from '../ui';
 
 export default function DocumentGeneratorModal({ employee, onClose }) {
+  const { branding } = useBusinessConfig();
+  const feedback = useFeedback();
+  const companyName = branding?.company_name || 'Your Company';
+  const companyShort = (branding?.company_short_name || companyName.slice(0, 6)).toUpperCase();
   const [docType, setDocType] = useState('INCREMENT_LETTER');
   const [effectiveDate, setEffectiveDate] = useState('2026-10-01');
   const [incrementPct, setIncrementPct] = useState('15');
-  const [revisedCtc, setRevisedCtc] = useState('44160');
+  const baseCtc = Number(employee?.ctc_annual || employee?.annual_ctc || (employee?.basic_pay ? employee.basic_pay * 12 : 0)) || 0;
+  const [revisedCtc, setRevisedCtc] = useState(baseCtc > 0 ? String(Math.round(baseCtc * 1.15)) : '');
+  const [conductRating, setConductRating] = useState('Exemplary & Meritorious');
   const [relievingDate, setRelievingDate] = useState('2026-10-31');
   const [designation, setDesignation] = useState(employee?.designation || 'Senior Executive');
   const [copied, setCopied] = useState(false);
@@ -65,8 +73,9 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
                   value={incrementPct}
                   onChange={(e) => {
                     setIncrementPct(e.target.value);
-                    const base = 38400;
-                    setRevisedCtc(String(Math.round(base * (1 + Number(e.target.value) / 100))));
+                    if (baseCtc > 0) {
+                      setRevisedCtc(String(Math.round(baseCtc * (1 + Number(e.target.value) / 100))));
+                    }
                   }}
                   className="w-full bg-white border border-slate-300 rounded-md px-3 py-1.5 font-semibold text-slate-800 focus:outline-none"
                 />
@@ -146,7 +155,11 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
               </div>
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Conduct Rating</label>
-                <select className="w-full bg-white border border-slate-300 rounded-md px-3 py-1.5 font-semibold text-slate-800 focus:outline-none">
+                <select
+                  value={conductRating}
+                  onChange={(e) => setConductRating(e.target.value)}
+                  className="w-full bg-white border border-slate-300 rounded-md px-3 py-1.5 font-semibold text-slate-800 focus:outline-none"
+                >
                   <option>Exemplary &amp; Meritorious</option>
                   <option>Satisfactory &amp; Good Standing</option>
                 </select>
@@ -159,7 +172,7 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
         <div className="flex-1 overflow-y-auto p-8 bg-slate-200/70 flex justify-center">
           <div
             id="letter-content"
-            className="bg-white max-w-2xl w-full p-10 shadow-lg border border-slate-300 text-slate-800 font-serif leading-relaxed text-sm space-y-6"
+            className="print-document bg-white max-w-2xl w-full p-10 shadow-lg border border-slate-300 text-slate-800 font-serif leading-relaxed text-sm space-y-6"
             style={{ minHeight: '800px' }}
           >
             {/* Letterhead Header */}
@@ -204,7 +217,7 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
                 </p>
                 <p>Dear {employee?.full_name?.split(' ')[0] || 'Colleague'},</p>
                 <p>
-                  The Board of Directors and Executive Management of <strong>SOILEX Life Science Ltd</strong> are pleased to acknowledge your meritorious contributions toward the company's operational milestones, food safety audits, and cross-border trade execution during the preceding fiscal cycle.
+                  The Board of Directors and Executive Management of <strong>{companyName}</strong> are pleased to acknowledge your meritorious contributions toward the company's operational milestones, food safety audits, and cross-border trade execution during the preceding fiscal cycle.
                 </p>
                 <p>
                   Following the formal annual performance appraisal review, we take pleasure in revising your compensation structure effective <strong>{effectiveDate}</strong>:
@@ -239,7 +252,7 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
                 </p>
                 <p>Dear {employee?.full_name?.split(' ')[0] || 'Candidate'},</p>
                 <p>
-                  Further to our interview evaluations, <strong>SOILEX Life Science Ltd</strong> is delighted to offer you the position of <strong>{designation}</strong> in our <strong>{employee?.department || 'Operations'}</strong> division, stationed at our <strong>{employee?.branch || 'Hanoi HQ'}</strong> facility.
+                  Further to our interview evaluations, <strong>{companyName}</strong> is delighted to offer you the position of <strong>{designation}</strong> in our <strong>{employee?.department || 'Operations'}</strong> division, stationed at our <strong>{employee?.branch || 'Hanoi HQ'}</strong> facility.
                 </p>
                 <p>
                   Your total annual remuneration (CTC) is designated at <strong>${Number(revisedCtc).toLocaleString()} USD per annum</strong>, inclusive of basic remuneration, statutory provident fund withholdings, and plant health allowances.
@@ -257,7 +270,7 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
                 </p>
                 <p>To Whom It May Concern,</p>
                 <p>
-                  This is to certify that <strong>{employee?.full_name}</strong> (Employee Code: <strong>{employee?.employee_code || employee?.id}</strong>) was employed with <strong>SOILEX Life Science Ltd</strong> from <strong>{employee?.join_date || '2023-04-15'}</strong> until <strong>{relievingDate}</strong>, last holding the office of <strong>{designation}</strong> in our <strong>{employee?.department}</strong> department.
+                  This is to certify that <strong>{employee?.full_name}</strong> (Employee Code: <strong>{employee?.employee_code || employee?.id}</strong>) was employed with <strong>{companyName}</strong> from <strong>{employee?.join_date || '2023-04-15'}</strong> until <strong>{relievingDate}</strong>, last holding the office of <strong>{designation}</strong> in our <strong>{employee?.department}</strong> department.
                 </p>
                 <p>
                   During their tenure with us, their professional conduct was found to be exemplary, and all multi-departmental clearances including IT infrastructure access, financial reconciliations, and facility asset handovers have been fully resolved with zero outstanding dues.
@@ -276,13 +289,13 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
                 </div>
                 <p className="font-bold text-slate-900">Dr. Nguyen Minh Triet</p>
                 <p className="text-slate-500">Director of Human Resources &amp; Corporate Affairs</p>
-                <p className="text-slate-400 text-[10px]">SOILEX Life Science Ltd</p>
+                <p className="text-slate-400 text-[10px]">{companyName}</p>
               </div>
 
               {/* Corporate Seal Emblem */}
               <div className="w-24 h-24 rounded-full border-2 border-dashed border-[#1E40AF]/40 flex flex-col items-center justify-center p-1 text-center text-[#1E40AF] select-none">
                 <Building2 className="w-5 h-5 text-[#1E40AF]/60" />
-                <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">SOILEX SEAL</span>
+                <span className="text-[7px] font-black uppercase mt-0.5 tracking-tighter">{companyShort} SEAL</span>
                 <span className="text-[6px] font-semibold text-slate-400">CORPORATE</span>
               </div>
             </div>
@@ -301,6 +314,24 @@ export default function DocumentGeneratorModal({ employee, onClose }) {
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Download className="w-3.5 h-3.5 text-slate-500" />}
               <span>{copied ? 'Copied to Clipboard' : 'Copy Text'}</span>
+            </button>
+            <button
+              onClick={async () => {
+                const apiModule = (await import('../../services/api')).default;
+                const qs = new URLSearchParams({
+                  doc_type: docType,
+                  designation,
+                  revised_ctc: revisedCtc,
+                  effective_date: docType === 'RELIEVING_LETTER' ? relievingDate : effectiveDate,
+                  conduct: conductRating,
+                }).toString();
+                const res = await apiModule.downloadPdf(`/pdf/hr-letter/${encodeURIComponent(employee?.id || '')}?${qs}`, `${docType}_${employee?.employee_code || 'letter'}.pdf`);
+                if (!res.ok) feedback.error(res.error || 'Could not download PDF');
+              }}
+              className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider rounded-lg shadow-sm flex items-center space-x-1.5 transition-all"
+            >
+              <Download className="w-4 h-4 text-white" />
+              <span>Download PDF</span>
             </button>
             <button
               onClick={() => window.print()}

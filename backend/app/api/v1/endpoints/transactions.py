@@ -67,7 +67,7 @@ def get_office_expense(search: Optional[str] = None):
 def get_salary_payment(search: Optional[str] = None):
     return get_ledger(ledger_type="SALARY_PAYMENT", search=search)
 
-@router.post("/ledger", response_model=ApiResponse[TransactionsLedgerItem], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_CREATE", "EXPENSEOFFICES_CREATE", "PAYMENTTRANSFERFUNDS_CREATE", "PAYMENTWITHDRAWS_CREATE", "PAYMENTCASHDEPOSITS_CREATE", "PAYMENTLEDGERS_ACCESS"))])
+@router.post("/ledger", response_model=ApiResponse[TransactionsLedgerItem], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_CREATE", "EXPENSEOFFICES_CREATE", "PAYMENTTRANSFERFUNDS_CREATE", "PAYMENTWITHDRAWS_CREATE", "PAYMENTCASHDEPOSITS_CREATE"))])
 def create_ledger_entry(entry_in: TransactionsLedgerCreate):
     ts = int(time.time() * 1000) % 100000
     prefix_map = {
@@ -96,7 +96,7 @@ def create_ledger_entry(entry_in: TransactionsLedgerCreate):
     created = ledger_repo.create(data)
     return ApiResponse(data=TransactionsLedgerItem(**created), message="Transaction ledger entry posted successfully")
 
-@router.patch("/ledger/{entry_id}/status", response_model=ApiResponse[TransactionsLedgerItem], dependencies=[Depends(require_permissions("EXPENSES_ACCOUNT_APPROVE", "EXPENSES_ADMIN_APPROVE", "EXPENSEOFFICES_ACCOUNT_APPROVE", "EXPENSEOFFICES_ADMIN_APPROVE", "PAYMENTLEDGERS_ACCESS"))])
+@router.patch("/ledger/{entry_id}/status", response_model=ApiResponse[TransactionsLedgerItem], dependencies=[Depends(require_permissions("EXPENSES_ACCOUNT_APPROVE", "EXPENSES_ADMIN_APPROVE", "EXPENSEOFFICES_ACCOUNT_APPROVE", "EXPENSEOFFICES_ADMIN_APPROVE"))])
 def update_ledger_status(entry_id: str, status: str = Query(...)):
     existing = ledger_repo.get_by_id(entry_id)
     if not existing:

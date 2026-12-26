@@ -139,7 +139,7 @@ For any action that modifies data (creating a PO, updating shipment customs stat
 
 ## 6. Implementation Roadmap
 
-1. **Phase 1 (Complete)**: Multi-node architecture specification + interactive React UI placeholder (`src/components/copilot/AiCopilotDrawer.jsx`).
+1. **Phase 1 (Complete)**: Multi-node architecture specification + **live DuckDB-backed AI Copilot drawer** (`src/components/copilot/AiCopilotDrawer.jsx`, `⌘J`) querying real `/dashboard/*`, `/finance/buyer-aging`, `/workspace-ux/*`, and `/search` endpoints with API source citations and zero hardcoded placeholder figures.
 2. **Phase 2**: Expose `/api/v1/copilot/chat` in FastAPI and generate typed OpenAPI tool schemas from existing endpoints.
 3. **Phase 3**: Implement LangGraph supervisor + 6 specialist nodes in `backend/app/copilot/` using `temperature=0.0` tool-calling.
 4. **Phase 4**: Implement Node 4 Anti-Hallucination validator + JWT RBAC middleware enforcement.

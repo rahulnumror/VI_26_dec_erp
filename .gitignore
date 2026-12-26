@@ -5,9 +5,10 @@ backend/venv/
 # Build output
 dist/
 
-# DuckDB data files (recreated on startup)
+# DuckDB data files & local backups (recreated on startup)
 backend/data/*.duckdb
 backend/data/*.duckdb.wal
+backend/backups/
 
 # Python cache
 __pycache__/
@@ -52,4 +53,10 @@ certs/
 # Scratch & development tooling
 .agents/
 scripts/
+
+# Playwright outputs & local audit artifacts
+playwright-report/
+test-results/
+e2e/audit-shots/
+e2e/audit-report.json
 

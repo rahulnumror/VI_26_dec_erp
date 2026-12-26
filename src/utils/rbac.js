@@ -9,6 +9,8 @@ export const ROLE_ALIASES = {
   HR_MANAGER: 'HR',
   QUALITY_MANAGER: 'QC',
   TRADE_OFFICER: 'OPERATIONS',
+  DEV: 'DEVELOPER',
+  PLATFORM_DEV: 'DEVELOPER',
 };
 
 // Fallback permissions map for offline / demo mode when backend is offline
@@ -133,6 +135,11 @@ export const FALLBACK_ROLE_PERMISSIONS = {
     'ORDEREXECUTIONS_ACCESS', 'ORDERDOCUMENTSUBMISSIONS_ACCESS', 'IMPORTTRUCKINGORDERS_ACCESS',
     'IMPORTERS_ACCESS', 'PORTMASTERS_ACCESS', 'TRANSPORTERS_ACCESS', 'WAREHOUSES_ACCESS',
   ],
+  DEVELOPER: [
+    'DEV_MODE_ACCESS', 'LOW_CODE_EDIT', 'DOCS_ACCESS',
+    'ROLES_ACCESS', 'PERMISSIONS_ACCESS', 'REPORTS_ACCESS',
+    'USERUPDATEPROFILES_ACCESS', 'USERUPDATEPROFILES_EDIT',
+  ],
 };
 
 // Maps each ERP app tab to the required permission codes (any match grants access)
@@ -171,8 +178,22 @@ export const TAB_PERMISSION_MAP = {
   my_day: ['TASK_MANAGEMENT_ACCESS', 'TODOTASKS_ACCESS', 'ATTENDANCES_ACCESS'],
   masters: ['COMMON_MASTERS_ACCESS', 'EXPORTERS_ACCESS', 'IMPORTERS_ACCESS', 'PORTMASTERS_ACCESS', 'TRANSPORTERS_ACCESS', 'VENDORS_ACCESS', 'BANKMASTERS_ACCESS', 'BRANCHS_ACCESS', 'EXPENSECATEGORYS_ACCESS', 'PAYMENTPAYEES_ACCESS', 'EXPORTLOADINGQCS_ACCESS'],
   user_mgmt: ['PERMISSIONS_ACCESS', 'ROLES_ACCESS', 'USERS_ACCESS'],
+  builder: ['DEV_MODE_ACCESS', 'LOW_CODE_EDIT'],
+  docs: ['DEV_MODE_ACCESS', 'DOCS_ACCESS'],
   employee_portal: ['EMPLOYEES_ACCESS', 'ATTENDANCES_ACCESS', 'DRIVERENTRIES_ACCESS_OWN', 'USERUPDATEPROFILES_ACCESS'],
 };
+
+export function canUseDevMode(user) {
+  if (!user || String(user.status || 'ACTIVE').toUpperCase() === 'INACTIVE') return false;
+  if (isSuperAdmin(user)) return true;
+  if (normalizeRoleKey(user.role) === 'DEVELOPER') return true;
+  const sec = String(user.secondary_roles || '')
+    .split(',')
+    .map((s) => normalizeRoleKey(s))
+    .filter(Boolean);
+  if (sec.includes('DEVELOPER')) return true;
+  return hasAnyPermission(user, ['DEV_MODE_ACCESS', 'LOW_CODE_EDIT', 'DOCS_ACCESS']);
+}
 
 export function normalizeRoleKey(role) {
   if (!role) return 'EMPLOYEE';
@@ -258,5 +279,6 @@ export function getDefaultLandingTab(user) {
   if (roleKey === 'OPERATIONS') return 'operations';
   if (roleKey === 'SALES') return 'proforma_invoice';
   if (roleKey === 'WAREHOUSE_MANAGER') return 'inventory';
+  if (roleKey === 'DEVELOPER') return 'builder';
   return 'main';
 }

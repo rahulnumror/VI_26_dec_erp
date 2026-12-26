@@ -112,18 +112,18 @@ export function getRatingBand(score) {
   return RATING_BANDS[RATING_BANDS.length - 1];
 }
 
-export function computeManagerRatingFromRubric(comps) {
-  const okr = parseFloat(comps.okr_achievement || 4.0);
-  const func = parseFloat(comps.functional_quality || 4.0);
-  const collab = parseFloat(comps.collaboration_values || 4.0);
-  const innov = parseFloat(comps.innovation_efficiency || 4.0);
+export function computeManagerRatingFromRubric(comps = {}) {
+  const okr = parseFloat(comps.okr_achievement ?? comps.okr ?? 4.0);
+  const func = parseFloat(comps.functional_quality ?? comps.functional ?? 4.0);
+  const collab = parseFloat(comps.collaboration_values ?? comps.collaboration ?? 4.0);
+  const innov = parseFloat(comps.innovation_efficiency ?? comps.innovation ?? 4.0);
   const val = (okr * 0.40) + (func * 0.25) + (collab * 0.20) + (innov * 0.15);
   return Math.min(5.0, Math.max(1.0, Math.round(val * 10) / 10));
 }
 
-export function computePotentialRatingFromRubric(comps) {
-  const agility = parseFloat(comps.learning_agility || 4.0);
-  const leader = parseFloat(comps.strategic_leadership || 4.0);
+export function computePotentialRatingFromRubric(comps = {}) {
+  const agility = parseFloat(comps.learning_agility ?? comps.agility ?? 4.0);
+  const leader = parseFloat(comps.strategic_leadership ?? comps.leadership ?? 4.0);
   const val = (agility * 0.50) + (leader * 0.50);
   return Math.min(5.0, Math.max(1.0, Math.round(val * 10) / 10));
 }

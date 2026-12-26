@@ -19,6 +19,7 @@ import api from '../../services/api';
 import DataTable from '../common/DataTable';
 import LoadingExecutionModal from './LoadingExecutionModal';
 import OrderExecutionModal from './OrderExecutionModal';
+import { useFeedback, PageHeader, Button } from '../ui';
 
 const TABS = [
   { id: 'executions', label: 'PO Milestone Execution', icon: Ship },
@@ -28,6 +29,7 @@ const TABS = [
 ];
 
 export default function OrderExecutionView({ initialTab = 'executions' }) {
+  const feedback = useFeedback();
   const [activeTab, setActiveTab] = useState(initialTab || 'executions');
 
   useEffect(() => {
@@ -36,6 +38,8 @@ export default function OrderExecutionView({ initialTab = 'executions' }) {
   const [executions, setExecutions] = useState([]);
   const [documents, setDocuments] = useState([]);
   const [claims, setClaims] = useState([]);
+  const [loadingSlips, setLoadingSlips] = useState([]);
+  const [editingSlip, setEditingSlip] = useState(null);
   const [metrics, setMetrics] = useState({
     totalOrders: 0,
     totalValueUsd: 0,
@@ -87,6 +91,9 @@ export default function OrderExecutionView({ initialTab = 'executions' }) {
         if (data) {
           setClaims(Array.isArray(data) ? data : (data.claims || []));
         }
+      } else if (activeTab === 'loading') {
+        const slips = await api.getLoadingSlips(search);
+        setLoadingSlips(Array.isArray(slips) ? slips : []);
       }
     } catch (err) {
       console.error('Error fetching operations data:', err);
@@ -186,34 +193,21 @@ export default function OrderExecutionView({ initialTab = 'executions' }) {
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6 w-full min-w-0">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Ship className="w-7 h-7 text-blue-700" />
-            Operations & Order Execution
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            End-to-end import purchase milestone tracking, shipping compliance documents, and customer delivery claims.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={exportCSV}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shadow-sm transition-colors"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            Export CSV
-          </button>
-          <button
-            onClick={() => setIsModalOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 shadow-sm transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            New Execution Milestone
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={['Operations', 'Order Execution']}
+        title="Operations & Order Execution"
+        subtitle="End-to-end purchase milestone tracking, shipping compliance documents, loading slips, and delivery claims."
+        actions={
+          <>
+            <Button variant="secondary" icon={Download} onClick={exportCSV}>
+              Export CSV
+            </Button>
+            <Button icon={Plus} onClick={() => setIsModalOpen(true)}>
+              New Milestone
+            </Button>
+          </>
+        }
+      />
 
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -492,7 +486,7 @@ export default function OrderExecutionView({ initialTab = 'executions' }) {
                 <p className="text-xs text-slate-500">Container loading records, seal validation, and multi-PO sourcing</p>
               </div>
               <button
-                onClick={() => setShowLoadingModal(true)}
+                onClick={() => { setEditingSlip(null); setShowLoadingModal(true); }}
                 className="px-4 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-lg text-xs font-bold shadow-sm flex items-center space-x-1.5"
               >
                 <Plus className="w-4 h-4" />
@@ -500,7 +494,7 @@ export default function OrderExecutionView({ initialTab = 'executions' }) {
               </button>
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="border border-slate-200 rounded-xl overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 font-bold uppercase text-[10px] text-slate-600">
                   <tr>
@@ -517,28 +511,54 @@ export default function OrderExecutionView({ initialTab = 'executions' }) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  <tr className="hover:bg-slate-50">
-                    <td className="px-4 py-3 font-bold text-emerald-800 font-mono">EXP/IV/ELP/2026-338</td>
-                    <td className="px-4 py-3 text-slate-600">2026-11-18</td>
-                    <td className="px-4 py-3 font-mono font-bold text-blue-700">MSCU-884102-3</td>
-                    <td className="px-4 py-3 font-bold text-slate-700">40 FT</td>
-                    <td className="px-4 py-3 font-mono text-slate-800">SLX-7801-MSC</td>
-                    <td className="px-4 py-3 text-slate-700">
-                      <div>29C-882.14</div>
-                      <div className="text-[10px] text-slate-400">Nguyen Van Minh</div>
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px] text-slate-600">PO-2026-00101, PO-2026-00102</td>
-                    <td className="px-4 py-3 text-right font-black text-slate-900">90.00 MT</td>
-                    <td className="px-4 py-3 text-right font-black text-slate-900">94.50 MT</td>
-                    <td className="px-4 py-3 text-center">
-                      <button
-                        onClick={() => setShowLoadingModal(true)}
-                        className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded text-xs font-bold"
-                      >
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
+                  {loadingSlips.length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="px-4 py-8 text-center text-slate-400">
+                        No loading slips recorded yet. Click <strong>NEW LOADING SLIP</strong> to add one.
+                      </td>
+                    </tr>
+                  ) : loadingSlips.map((slip) => (
+                    <tr key={slip.id} className="hover:bg-slate-50">
+                      <td className="px-4 py-3 font-bold text-emerald-800 font-mono">{slip.loading_no}</td>
+                      <td className="px-4 py-3 text-slate-600">{slip.date}</td>
+                      <td className="px-4 py-3 font-mono font-bold text-blue-700">{slip.container_no}</td>
+                      <td className="px-4 py-3 font-bold text-slate-700">{slip.container_size}</td>
+                      <td className="px-4 py-3 font-mono text-slate-800">{slip.line_seal}</td>
+                      <td className="px-4 py-3 text-slate-700">
+                        <div>{slip.vehicle_no}</div>
+                        <div className="text-[10px] text-slate-400">{slip.driver_name}</div>
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-slate-600">{slip.po_numbers}</td>
+                      <td className="px-4 py-3 text-right font-black text-slate-900">{Number(slip.net_weight || 0).toFixed(2)} MT</td>
+                      <td className="px-4 py-3 text-right font-black text-slate-900">{Number(slip.gross_weight || 0).toFixed(2)} MT</td>
+                      <td className="px-4 py-3 text-center space-x-1 whitespace-nowrap">
+                        <button
+                          onClick={() => { setEditingSlip(slip); setShowLoadingModal(true); }}
+                          className="px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded text-xs font-bold"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={async () => {
+                            const ok = await feedback.confirm({
+                              title: 'Delete loading slip',
+                              message: `Delete loading slip ${slip.loading_no}?`,
+                              confirmLabel: 'Delete',
+                            });
+                            if (!ok) return;
+                            const deleted = await api.deleteLoadingSlip(slip.id);
+                            if (deleted) {
+                              feedback.success(`Deleted ${slip.loading_no}.`);
+                              loadData();
+                            }
+                          }}
+                          className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded text-xs font-bold"
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -747,11 +767,21 @@ export default function OrderExecutionView({ initialTab = 'executions' }) {
         />
       )}
 
-      {/* Loading & Packing Execution Modal (Screenshot 7) */}
+      {/* Loading & Packing Execution Modal */}
       {showLoadingModal && (
         <LoadingExecutionModal
-          onClose={() => setShowLoadingModal(false)}
-          onSave={() => setShowLoadingModal(false)}
+          initialSlip={editingSlip}
+          onClose={() => { setShowLoadingModal(false); setEditingSlip(null); }}
+          onSave={async (payload) => {
+            if (editingSlip?.id) {
+              await api.updateLoadingSlip(editingSlip.id, payload);
+            } else {
+              await api.createLoadingSlip(payload);
+            }
+            setShowLoadingModal(false);
+            setEditingSlip(null);
+            loadData();
+          }}
         />
       )}
     </div>

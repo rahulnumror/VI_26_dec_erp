@@ -201,14 +201,28 @@ def generate_monthly_payroll(req: PayrollGenerateRequest):
                 deductions = 120.0
                 tax = 60.0
 
-            # ── Overtime Remuneration Calculation ──
+            # ── Overtime Remuneration Calculation (scoped to current month_year when possible) ──
             hourly_rate = basic / 160.0
             ot_rate = hourly_rate * 1.5
 
-            ot_rows = db_manager.execute_query(
-                "SELECT COALESCE(SUM(hours), 0.0) as total_ot FROM overtime_logs WHERE (employee_id = ? OR employee_id = ?) AND status = 'APPROVED'",
-                [emp["id"], emp.get("employee_code", "")]
-            )
+            # Map "October 2026" -> "2026-10" for date prefix filter
+            month_prefix = None
+            try:
+                from datetime import datetime as _dt
+                month_prefix = _dt.strptime(req.month_year.strip(), "%B %Y").strftime("%Y-%m")
+            except Exception:
+                month_prefix = None
+
+            if month_prefix:
+                ot_rows = db_manager.execute_query(
+                    "SELECT COALESCE(SUM(hours), 0.0) as total_ot FROM overtime_logs WHERE (employee_id = ? OR employee_id = ?) AND status = 'APPROVED' AND CAST(date AS VARCHAR) LIKE ?",
+                    [emp["id"], emp.get("employee_code", ""), f"{month_prefix}%"]
+                )
+            else:
+                ot_rows = db_manager.execute_query(
+                    "SELECT COALESCE(SUM(hours), 0.0) as total_ot FROM overtime_logs WHERE (employee_id = ? OR employee_id = ?) AND status = 'APPROVED'",
+                    [emp["id"], emp.get("employee_code", "")]
+                )
             ot_hours = float(ot_rows[0]["total_ot"] if ot_rows else 0.0)
             ot_pay = round(ot_hours * ot_rate, 2)
             total_allowances = round(allowances + ot_pay, 2)
@@ -265,10 +279,10 @@ def generate_monthly_payroll(req: PayrollGenerateRequest):
         data={
             "run_id": run_id,
             "month_year": req.month_year,
-            "generatedCount": len(employees),
-            "total_gross": total_gross,
-            "total_net": total_net,
-            "total_deductions": total_deductions
+            "generatedCount": generated_count,
+            "total_gross": round(total_gross, 2),
+            "total_net": round(total_net, 2),
+            "total_deductions": round(total_deductions, 2)
         }
     )
 

@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
+import { useFeedback } from '../ui';
 
 const ACCOUNTS_EXPORT_TABS = [
   { id: 'EXPORT_EXPENSE', label: 'EXPENSE', icon: Receipt, perms: ['ACCOUNTS_EXPORT_EXPENSES_ACCESS', 'EXPORTPIEXPENSES_ACCESS', 'EXPENSES_ACCESS'] },
@@ -20,8 +22,10 @@ const ACCOUNTS_EXPORT_TABS = [
 
 export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDirection = 'EXPORT' }) {
   const { hasAnyPermission, user } = useAuth();
+  const { baseCurrency, displayCurrency, formatInDisplay, formatMoney } = useCurrency();
   const visibleTabs = ACCOUNTS_EXPORT_TABS.filter((t) => hasAnyPermission(t.perms));
   const fallbackTab = visibleTabs[0]?.id || 'EXPORT_EXPENSE';
+  const feedback = useFeedback();
   const [tradeScope, setTradeScope] = useState(initialDirection || 'EXPORT');
   const [activeTab, setActiveTab] = useState(() => {
     const req = initialTab || fallbackTab;
@@ -44,12 +48,25 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
     setLoading(true);
     try {
       const typeParam = activeTab === 'ALL_PAYMENT' ? null : activeTab;
+      const scopeDirection = tradeScope === 'IMPORT' ? 'IMPORT' : tradeScope === 'EXPORT' ? 'EXPORT' : null;
       const data = await api.getAccountsPayments(typeParam, null, null, search);
       if (data && Array.isArray(data)) {
-        setPayments(data);
+        // Filter by scope when records carry direction/scope prefix
+        const filtered = scopeDirection && activeTab === 'ALL_PAYMENT'
+          ? data.filter((p) => {
+              const t = String(p.type || '').toUpperCase();
+              const no = String(p.payment_no || '').toUpperCase();
+              if (scopeDirection === 'IMPORT') return t.includes('IMPORT') || no.startsWith('IMP-');
+              return !t.includes('IMPORT') && !no.startsWith('IMP-');
+            })
+          : data;
+        setPayments(filtered);
+      } else {
+        setPayments([]);
       }
     } catch (err) {
       console.error('Error fetching payments:', err);
+      setPayments([]);
     } finally {
       setLoading(false);
     }
@@ -61,20 +78,32 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
 
   const handleCreatePayment = async (formData) => {
     try {
-      await api.createAccountPayment({ ...formData, type: activeTab });
+      const created = await api.createAccountPayment({ ...formData, type: activeTab });
+      if (!created) {
+        feedback.error('Failed to create payment record. Please verify fields and permissions.');
+        return;
+      }
+      feedback.success('Payment record created.');
       setShowCreateModal(false);
       loadData();
     } catch (err) {
       console.error('Failed to create payment:', err);
+      feedback.error('Failed to create payment record.');
     }
   };
 
   const handleStatusUpdate = async (id, newStatus) => {
     try {
-      await api.updatePaymentStatus(id, newStatus);
+      const updated = await api.updatePaymentStatus(id, newStatus);
+      if (!updated) {
+        feedback.error('Failed to update payment status.');
+        return;
+      }
+      feedback.success(`Payment status updated to ${newStatus}.`);
       loadData();
     } catch (err) {
       console.error(err);
+      feedback.error('Failed to update payment status.');
     }
   };
 
@@ -89,9 +118,10 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
           <div className="flex items-center space-x-2">
             <button
               onClick={() => setTradeScope('EXPORT')}
+              style={tradeScope === 'EXPORT' ? { backgroundColor: 'var(--erp-primary)' } : undefined}
               className={`px-4 py-1.5 rounded-lg text-xs font-black uppercase tracking-wider transition-all ${
                 tradeScope === 'EXPORT'
-                  ? 'bg-[#1E40AF] text-white shadow-sm'
+                  ? 'text-white shadow-sm'
                   : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
               }`}
             >
@@ -123,7 +153,8 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
 
             <button
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-bold rounded-lg shadow-sm"
+              style={{ backgroundColor: 'var(--erp-primary)' }}
+              className="flex items-center space-x-1.5 px-3.5 py-2 hover:opacity-95 text-white text-xs font-bold rounded-lg shadow-sm"
             >
               <Plus className="w-4 h-4" />
               <span>RECORD PAYMENT</span>
@@ -131,8 +162,8 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
           </div>
         </div>
 
-        {/* Sub-Tabs (Screenshot 4: EXPENSE, INVOICE RECEIVABLE, ADVANCE PI, etc.) */}
-        <div className="flex items-center space-x-1 overflow-x-auto py-1">
+        {/* Sub-Tabs (wrapped so all payment categories stay visible without horizontal clipping) */}
+        <div className="flex flex-wrap items-center gap-1.5 py-1">
           {visibleTabs.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -140,13 +171,25 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap ${
+                style={
                   isActive
-                    ? 'bg-blue-50 text-[#1E40AF] border border-blue-200 shadow-2xs'
-                    : 'text-slate-600 hover:bg-slate-50'
+                    ? {
+                        backgroundColor: 'var(--erp-primary-soft)',
+                        color: 'var(--erp-primary-text)',
+                        borderColor: 'var(--erp-primary)',
+                      }
+                    : undefined
+                }
+                className={`flex items-center space-x-1.5 px-3 py-2 rounded-lg text-xs font-bold transition-all whitespace-nowrap border ${
+                  isActive
+                    ? 'shadow-2xs'
+                    : 'border-transparent text-slate-600 hover:bg-slate-50'
                 }`}
               >
-                <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#1E40AF]' : 'text-slate-400'}`} />
+                <Icon
+                  className="w-3.5 h-3.5"
+                  style={isActive ? { color: 'var(--erp-primary)' } : { color: '#94a3b8' }}
+                />
                 <span>{tab.label}</span>
               </button>
             );
@@ -166,7 +209,7 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
                 <th className="px-4 py-3">Party / Beneficiary</th>
                 <th className="px-4 py-3">Reference (PI / PO / BL)</th>
                 <th className="px-4 py-3">Bank Account</th>
-                <th className="px-4 py-3 text-right">Amount (USD)</th>
+                <th className="px-4 py-3 text-right">Amount ({displayCurrency})</th>
                 <th className="px-4 py-3 text-center">Flow</th>
                 <th className="px-4 py-3 text-center">Status</th>
                 <th className="px-4 py-3 text-right">Actions</th>
@@ -201,7 +244,12 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
                     </td>
                     <td className="px-4 py-3.5 text-slate-600 text-[11px]">{p.bank_name || 'MB BANK - VND'}</td>
                     <td className="px-4 py-3.5 text-right font-black text-slate-900">
-                      ${Number(p.amount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                      <div>{formatInDisplay(p.amount || 0, p.currency || baseCurrency)}</div>
+                      {p.currency && p.currency !== displayCurrency && (
+                        <div className="text-[10px] font-mono text-slate-400 font-normal">
+                          {formatMoney(p.amount || 0, p.currency)}
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5 text-center">
                       <span className={`inline-flex items-center px-2 py-0.5 rounded text-[9px] font-black uppercase ${
@@ -221,7 +269,21 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
                         {p.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3.5 text-right space-x-1">
+                    <td className="px-4 py-3.5 text-right space-x-1 whitespace-nowrap">
+                      <button
+                        onClick={async () => {
+                          const res = await api.downloadPdf(
+                            `/pdf/payment/${encodeURIComponent(p.id)}`,
+                            `Payment_${p.payment_no || p.id}.pdf`
+                          );
+                          if (!res.ok) feedback.error(res.error || 'Failed to download payment voucher PDF');
+                        }}
+                        title="Download Payment Voucher PDF"
+                        className="inline-flex items-center space-x-1 px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded text-[10px] font-bold"
+                      >
+                        <Download className="w-3 h-3" />
+                        <span>PDF</span>
+                      </button>
                       {p.status !== 'SETTLED' && (
                         <button
                           onClick={() => handleStatusUpdate(p.id, 'SETTLED')}
@@ -252,6 +314,7 @@ export default function AccountsView({ initialTab = 'EXPORT_EXPENSE', initialDir
 }
 
 function CreatePaymentModal({ paymentType, onClose, onSave }) {
+  const { currencies, baseCurrency, getRate } = useCurrency();
   const isInflow = paymentType.includes('RECEIVABLE') || paymentType.includes('ADVANCE_PAYMENT_PI');
   const [form, setForm] = useState({
     direction: isInflow ? 'INFLOW' : 'OUTFLOW',
@@ -259,7 +322,7 @@ function CreatePaymentModal({ paymentType, onClose, onSave }) {
     party_name: '',
     reference_no: '',
     amount: 0,
-    currency: 'USD',
+    currency: baseCurrency || 'USD',
     exchange_rate: 1.0,
     bank_name: 'MB BANK - VND',
     payment_mode: 'WIRE_TRANSFER',
@@ -267,11 +330,17 @@ function CreatePaymentModal({ paymentType, onClose, onSave }) {
     remarks: ''
   });
 
+  const handleCurrencyChange = (newCurr) => {
+    const rate = newCurr === baseCurrency ? 1.0 : Number(getRate(newCurr, baseCurrency).toFixed(6));
+    setForm((prev) => ({ ...prev, currency: newCurr, exchange_rate: rate }));
+  };
+
   const handleSubmit = (e) => {
     e.preventDefault();
     onSave({
       ...form,
-      amount: parseFloat(form.amount) || 0
+      amount: parseFloat(form.amount) || 0,
+      exchange_rate: parseFloat(form.exchange_rate) || 1.0,
     });
   };
 
@@ -335,7 +404,19 @@ function CreatePaymentModal({ paymentType, onClose, onSave }) {
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="font-bold text-slate-600 block mb-1">AMOUNT ($)*</label>
+              <label className="font-bold text-slate-600 block mb-1">CURRENCY</label>
+              <select
+                value={form.currency}
+                onChange={e => handleCurrencyChange(e.target.value)}
+                className="w-full px-3 py-2 border border-slate-300 rounded-md font-bold"
+              >
+                {currencies.map(c => (
+                  <option key={c.code} value={c.code}>{c.code} ({c.symbol})</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="font-bold text-slate-600 block mb-1">AMOUNT ({form.currency})*</label>
               <input
                 type="number"
                 step="0.01"
@@ -345,18 +426,32 @@ function CreatePaymentModal({ paymentType, onClose, onSave }) {
                 className="w-full px-3 py-2 border border-slate-300 rounded-md text-right font-black text-slate-900"
               />
             </div>
+          </div>
+
+          {form.currency !== baseCurrency && (
             <div>
-              <label className="font-bold text-slate-600 block mb-1">BANK ACCOUNT</label>
-              <select
-                value={form.bank_name}
-                onChange={e => setForm({ ...form, bank_name: e.target.value })}
-                className="w-full px-3 py-2 border border-slate-300 rounded-md"
-              >
-                <option value="MB BANK - VND">MB BANK - VND</option>
-                <option value="BIDV BANK">BIDV BANK</option>
-                <option value="VIETCOMBANK">VIETCOMBANK</option>
-              </select>
+              <label className="font-bold text-slate-600 block mb-1">EXCHANGE RATE (1 {form.currency} → {baseCurrency})</label>
+              <input
+                type="number"
+                step="0.000001"
+                value={form.exchange_rate}
+                onChange={e => setForm({ ...form, exchange_rate: e.target.value })}
+                className="w-full px-3 py-2 border border-slate-300 rounded-md font-mono text-right"
+              />
             </div>
+          )}
+
+          <div>
+            <label className="font-bold text-slate-600 block mb-1">BANK ACCOUNT</label>
+            <select
+              value={form.bank_name}
+              onChange={e => setForm({ ...form, bank_name: e.target.value })}
+              className="w-full px-3 py-2 border border-slate-300 rounded-md"
+            >
+              <option value="MB BANK - VND">MB BANK - VND</option>
+              <option value="BIDV BANK">BIDV BANK</option>
+              <option value="VIETCOMBANK">VIETCOMBANK</option>
+            </select>
           </div>
 
           <div>

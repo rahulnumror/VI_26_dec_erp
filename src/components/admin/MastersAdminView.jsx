@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
+import { useFeedback, PageHeader, Button } from '../ui';
 
 const IAM_ROLES = [
   { id: 'EMPLOYEE', label: 'EMPLOYEE (Self-Service: Daily Hours, Clock-in, Overtime, Leave, Salary Slips)', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
@@ -45,6 +46,7 @@ const IAM_ROLES = [
 ];
 
 export default function MastersAdminView({ viewType = 'masters', initialTab = null }) {
+  const feedback = useFeedback();
   const [activeTab, setActiveTab] = useState(() => (viewType === 'users' ? 'users' : initialTab || 'company_profile'));
 
   useEffect(() => {
@@ -83,6 +85,86 @@ export default function MastersAdminView({ viewType = 'masters', initialTab = nu
     department: 'Sales & Export',
     status: 'ACTIVE'
   });
+
+  // Universal Master CRUD Modal State
+  const [masterModal, setMasterModal] = useState(null); // { mode: 'create'|'edit', resource, label, id, fields, form }
+  const [selectedMasterId, setSelectedMasterId] = useState('');
+
+  useEffect(() => {
+    setSelectedMasterId('');
+  }, [activeTab]);
+
+  const masterMeta = {
+    company_profile: { resource: 'company-profiles', label: 'Company Profile', rows: companyProfiles, defaultFields: ['code', 'name_en', 'name_vi', 'phone', 'email', 'address_en', 'status'] },
+    branches: { resource: 'branches', label: 'Branch', rows: branches, defaultFields: ['code', 'name', 'city', 'country', 'manager', 'status'] },
+    warehouses: { resource: 'master-warehouses', label: 'Warehouse', rows: warehouses, defaultFields: ['code', 'name', 'branch', 'location', 'status'] },
+    locations: { resource: 'master-locations', label: 'Location', rows: locations, defaultFields: ['code', 'name', 'warehouse', 'zone', 'status'] },
+    banks: { resource: 'banks', label: 'Bank Account', rows: banks, defaultFields: ['bank_name', 'account_no', 'branch', 'swift_code', 'currency', 'status'] },
+    ports: { resource: 'ports', label: 'Port', rows: ports, defaultFields: ['code', 'name', 'country', 'port_type', 'status'] },
+    qc_parties: { resource: 'qc-parties', label: 'QC Party', rows: qcParties, defaultFields: ['name', 'contact_person', 'email', 'phone', 'status'] },
+    notify_parties: { resource: 'notify-parties', label: 'Notify Party', rows: notifyParties, defaultFields: ['name', 'address', 'email', 'phone', 'status'] },
+    payees: { resource: 'payees', label: 'Payee', rows: payees, defaultFields: ['name', 'type', 'bank_name', 'account_no', 'status'] },
+    vendors: { resource: 'vendors', label: 'Vendor', rows: vendors, defaultFields: ['name', 'category', 'email', 'phone', 'status'] },
+    expense_categories: { resource: 'expense-categories', label: 'Expense Category', rows: expenseCategories, defaultFields: ['code', 'name', 'description', 'status'] },
+    settings: { resource: 'settings', label: 'Setting', rows: globalSettings, defaultFields: ['setting_key', 'setting_value', 'category', 'description'] },
+    common_pages: { resource: 'common-pages', label: 'Common Page', rows: commonPages, defaultFields: ['title', 'page_type', 'content', 'status'] },
+    transporters: { resource: 'transporters', label: 'Transporter', rows: transporters, defaultFields: ['name', 'contact_person', 'phone', 'email', 'status'] },
+    countries: { resource: 'countries', label: 'Country', rows: countries, defaultFields: ['name', 'code', 'iso3', 'currency', 'phone_code', 'region', 'customs_status', 'status'] },
+  }[activeTab] || null;
+
+  const openCreateMaster = () => {
+    if (!masterMeta) return;
+    const sample = masterMeta.rows[0];
+    const fields = sample
+      ? Object.keys(sample).filter((k) => !['id', 'created_at', 'updated_at'].includes(k))
+      : masterMeta.defaultFields;
+    const form = {};
+    fields.forEach((f) => { form[f] = f === 'status' ? 'ACTIVE' : ''; });
+    setMasterModal({ mode: 'create', resource: masterMeta.resource, label: masterMeta.label, id: null, fields, form });
+  };
+
+  const openEditMaster = () => {
+    if (!masterMeta || !selectedMasterId) return;
+    const rec = masterMeta.rows.find((r) => String(r.id) === String(selectedMasterId));
+    if (!rec) return;
+    const fields = Object.keys(rec).filter((k) => !['id', 'created_at', 'updated_at'].includes(k));
+    const form = {};
+    fields.forEach((f) => { form[f] = rec[f] ?? ''; });
+    setMasterModal({ mode: 'edit', resource: masterMeta.resource, label: masterMeta.label, id: rec.id, fields, form });
+  };
+
+  const handleDeleteMaster = async () => {
+    if (!masterMeta || !selectedMasterId) return;
+    const confirmed = await feedback.confirm({
+      title: `Delete ${masterMeta.label}`,
+      message: `Delete ${masterMeta.label} record ${selectedMasterId}?`,
+      confirmLabel: 'Delete',
+    });
+    if (!confirmed) return;
+    const ok = await api.deleteAdminMaster(masterMeta.resource, selectedMasterId);
+    if (ok) {
+      notify('success', `${masterMeta.label} record deleted.`);
+      setSelectedMasterId('');
+      loadAllMasters();
+    } else {
+      notify('error', `Failed to delete ${masterMeta.label} (check edit/delete permissions).`);
+    }
+  };
+
+  const handleSaveMaster = async (e) => {
+    e.preventDefault();
+    if (!masterModal) return;
+    const res = masterModal.mode === 'create'
+      ? await api.createAdminMaster(masterModal.resource, masterModal.form)
+      : await api.updateAdminMaster(masterModal.resource, masterModal.id, masterModal.form);
+    if (res) {
+      notify('success', `${masterModal.label} ${masterModal.mode === 'create' ? 'created' : 'updated'} successfully.`);
+      setMasterModal(null);
+      loadAllMasters();
+    } else {
+      notify('error', `Failed to save ${masterModal.label}. Check permissions and field values.`);
+    }
+  };
 
   const notify = (type, msg) => {
     setNotification({ type, msg });
@@ -228,7 +310,11 @@ export default function MastersAdminView({ viewType = 'masters', initialTab = nu
 
     if (!rows.length) return;
     const headers = Object.keys(rows[0]).join(',');
-    const csvContent = '\uFEFF' + [headers, ...rows.map(r => Object.values(r).map(v => `"${(v || '').toString().replace(/"/g, '""')}"`).join(','))].join('\n');
+    const csvContent = '\uFEFF' + [headers, ...rows.map(r => Object.values(r).map(v => {
+      const s = (v ?? '').toString();
+      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+      return `"${safe.replace(/"/g, '""')}"`;
+    }).join(','))].join('\n');
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -238,8 +324,6 @@ export default function MastersAdminView({ viewType = 'masters', initialTab = nu
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    link.click();
-    document.body.removeChild(link);
   };
 
   return (
@@ -257,36 +341,23 @@ export default function MastersAdminView({ viewType = 'masters', initialTab = nu
       )}
 
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            <Layers className="w-7 h-7 text-blue-700" />
-            System Masters & Enterprise Directories
-          </h1>
-          <p className="text-sm text-slate-500 mt-1">
-            Complete live ERP configuration suite: company profiles, branch cash balances, storage bins, shipping parties, bank accounts, and audit access logs.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            onClick={exportCurrentMasterCSV}
-            className="inline-flex items-center gap-2 px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 shadow-sm"
-          >
-            <Download className="w-4 h-4 text-slate-500" />
-            Export CSV
-          </button>
-          {activeTab === 'users' && (
-            <button
-              onClick={() => setShowCreateUserModal(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-700 rounded-lg hover:bg-blue-800 shadow-sm"
-            >
-              <UserPlus className="w-4 h-4" />
-              Add IAM User
-            </button>
-          )}
-        </div>
-      </div>
+      <PageHeader
+        breadcrumbs={['Master', 'System Masters']}
+        title="System Masters & Directories"
+        subtitle="Configure company profiles, branches, warehouses, shipping parties, banks, ports, and access logs."
+        actions={
+          <>
+            <Button variant="secondary" icon={Download} onClick={exportCurrentMasterCSV}>
+              Export CSV
+            </Button>
+            {activeTab === 'users' && (
+              <Button icon={UserPlus} onClick={() => setShowCreateUserModal(true)}>
+                Add IAM User
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Master Sub-Navigation Tabs */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-2">
@@ -318,6 +389,53 @@ export default function MastersAdminView({ viewType = 'masters', initialTab = nu
           })}
         </div>
       </div>
+
+      {/* Universal CRUD Toolbar for Master Tables */}
+      {masterMeta && !loading && (
+        <div className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-bold text-slate-600 uppercase text-[11px]">Manage {masterMeta.label}:</span>
+            <select
+              value={selectedMasterId}
+              onChange={(e) => setSelectedMasterId(e.target.value)}
+              className="px-2.5 py-1.5 border border-slate-300 rounded-lg bg-slate-50 text-slate-800 max-w-xs"
+            >
+              <option value="">Select record to edit / delete...</option>
+              {masterMeta.rows.map((r) => {
+                const label = r.name || r.name_en || r.bank_name || r.title || r.setting_key || r.code || r.id;
+                return (
+                  <option key={r.id} value={r.id}>
+                    {r.id} — {label}
+                  </option>
+                );
+              })}
+            </select>
+            <button
+              type="button"
+              disabled={!selectedMasterId}
+              onClick={openEditMaster}
+              className="px-3 py-1.5 rounded-lg bg-blue-50 text-blue-700 border border-blue-200 font-bold hover:bg-blue-100 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Edit
+            </button>
+            <button
+              type="button"
+              disabled={!selectedMasterId}
+              onClick={handleDeleteMaster}
+              className="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 font-bold hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Delete
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={openCreateMaster}
+            className="px-3.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow-xs"
+          >
+            + Add {masterMeta.label}
+          </button>
+        </div>
+      )}
 
       {/* Master Content Section */}
       {loading ? (
@@ -1060,6 +1178,51 @@ export default function MastersAdminView({ viewType = 'masters', initialTab = nu
         <div className="p-8 text-center text-slate-500">Select a master directory from above.</div>
       )}
 
+
+      {/* Universal Master Record Create/Edit Modal */}
+      {masterModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+          <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl border border-slate-200 space-y-4 max-h-[90vh] overflow-y-auto">
+            <h3 className="text-lg font-bold text-slate-900">
+              {masterModal.mode === 'create' ? `Add ${masterModal.label}` : `Edit ${masterModal.label} (${masterModal.id})`}
+            </h3>
+            <form onSubmit={handleSaveMaster} className="space-y-3 text-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {masterModal.fields.map((field) => (
+                  <div key={field} className={field === 'content' || field === 'description' || field === 'address' || field === 'address_en' ? 'sm:col-span-2' : ''}>
+                    <label className="block font-bold text-slate-600 uppercase text-[10px] mb-1">
+                      {field.replace(/_/g, ' ')}
+                    </label>
+                    <input
+                      type="text"
+                      value={masterModal.form[field] ?? ''}
+                      onChange={(e) =>
+                        setMasterModal((m) => ({ ...m, form: { ...m.form, [field]: e.target.value } }))
+                      }
+                      className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+              <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setMasterModal(null)}
+                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-lg"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-xs font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg"
+                >
+                  {masterModal.mode === 'create' ? 'Create Record' : 'Save Changes'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* IAM User Modal */}
       {showCreateUserModal && (

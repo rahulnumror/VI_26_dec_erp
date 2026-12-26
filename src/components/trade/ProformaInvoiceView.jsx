@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import CustomFieldsPanel from '../common/CustomFieldsPanel';
+import { useFeedback } from '../ui';
 
 const DEFAULT_EXPORTER = {
   name: 'INDIA VIETNAM INTERNATIONAL COMPANY LIMITED',
@@ -59,6 +61,7 @@ const SAMPLE_PRODUCTS = [
 ];
 
 export default function ProformaInvoiceView({ initialTab = 'list' }) {
+  const feedback = useFeedback();
   const { hasPermission } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab === 'confirm' ? 'confirm' : 'list');
   const [invoices, setInvoices] = useState([]);
@@ -160,17 +163,28 @@ export default function ProformaInvoiceView({ initialTab = 'list' }) {
   };
 
   const handleStatusChange = async (piId, newStatus) => {
-    try {
-      await api.updatePIStatus(piId, newStatus);
-      loadData();
-    } catch (err) {
-      console.error(err);
+    const res = await api.updatePIStatus(piId, newStatus);
+    if (!res) {
+      feedback.error('Failed to update Proforma Invoice status. Please check permissions and retry.');
+      return;
     }
+    feedback.success(`Status updated to ${newStatus}.`);
+    loadData();
   };
 
   const handleDelete = async (piId) => {
-    if (window.confirm('Are you sure you want to delete this Proforma Invoice?')) {
-      await api.deleteProformaInvoice(piId);
+    const ok = await feedback.confirm({
+      title: 'Delete Proforma Invoice',
+      message: 'Are you sure you want to delete this Proforma Invoice?',
+      confirmLabel: 'Delete',
+    });
+    if (ok) {
+      const res = await api.deleteProformaInvoice(piId);
+      if (!res) {
+        feedback.error('Failed to delete Proforma Invoice.');
+        return;
+      }
+      feedback.success('Proforma Invoice deleted.');
       loadData();
     }
   };
@@ -178,66 +192,66 @@ export default function ProformaInvoiceView({ initialTab = 'list' }) {
   const handleConvertToSalesOrder = async (pi) => {
     try {
       const soPayload = {
-        customer_name: pi.buyer_name || '18 WONDER',
+        customer_name: pi.buyer_name || '',
         customer_po_number: pi.pi_no,
         contract_no: pi.pi_no,
         order_date: pi.date || new Date().toISOString().split('T')[0],
         delivery_date: pi.shipment_to || new Date(Date.now() + 30 * 86400000).toISOString().split('T')[0],
-        currency: 'USD',
-        exchange_rate: pi.exchange_rate || 26244.07,
-        payment_terms: pi.payment_terms || '100% TTR AGAINST SCAN OF ORIGINAL DOCUMENTS',
+        currency: pi.currency || 'USD',
+        exchange_rate: Number(pi.exchange_rate) || 1,
+        payment_terms: pi.payment_terms || '',
         incoterms: pi.terms || 'CIF',
-        country_origin: pi.country_origin || 'VIETNAM',
-        country_destination: pi.country_destination || 'INDIA',
-        final_destination: pi.final_destination || 'INDIA',
-        port_of_loading: pi.port_of_loading || 'HAI PHONG PORT',
-        port_of_discharge: pi.port_of_discharge || 'KOLKATA PORT',
+        country_origin: pi.country_origin || '',
+        country_destination: pi.country_destination || '',
+        final_destination: pi.final_destination || '',
+        port_of_loading: pi.port_of_loading || '',
+        port_of_discharge: pi.port_of_discharge || '',
         shipment_from: pi.shipment_from,
         shipment_to: pi.shipment_to,
         shipment_mode: 'SEA',
         delivery_terms: pi.delivery_terms || pi.terms || 'CIF',
         tolerance_percent: pi.tolerance_percent || '+-10',
-        subtotal: pi.grand_total_usd || 0,
-        grand_total: pi.grand_total_usd || 0,
-        grand_total_vnd: pi.grand_total_vnd || 0,
+        subtotal: Number(pi.grand_total_usd) || 0,
+        grand_total: Number(pi.grand_total_usd) || 0,
+        grand_total_vnd: Number(pi.grand_total_vnd) || 0,
         items: (pi.items && pi.items.length > 0) ? pi.items.map(it => ({
-          item_name: it.product_name || 'CORE VENEER 2.0 MM',
-          quantity: it.qty || 1,
+          item_name: it.product_name || 'Line Item',
+          quantity: Number(it.quantity ?? it.qty ?? 1),
           uom: it.unit || 'MT',
-          rate: it.price_usd || 0,
+          rate: Number(it.rate_usd ?? it.price_usd ?? 0),
           discount_percent: 0,
           category_size: 'COMMODITY',
-          packing: 'BULK IN A CONTAINER',
-          tolerance_percent: '+-10'
-        })) : [
-          {
-            item_name: 'SPICES | MINI CIGAR CASSIA',
-            quantity: 5,
-            uom: 'KGS',
-            rate: 2870,
-            discount_percent: 0
-          }
-        ]
+          packing: it.pcs_bundle || '',
+          tolerance_percent: pi.tolerance_percent || '+-10'
+        })) : []
       };
-      await api.createSalesOrder(soPayload);
-      alert(`Official Sales Order created from ${pi.pi_no}!`);
+      const created = await api.createSalesOrder(soPayload);
+      if (!created) {
+        feedback.error(`Failed to create Sales Order from ${pi.pi_no}. Please verify your permissions and try again.`);
+        return;
+      }
+      feedback.success(`Official Sales Order created from ${pi.pi_no}!`);
     } catch (err) {
       console.error('Error generating SO:', err);
-      alert(`Sales Order generated for ${pi.pi_no}.`);
+      feedback.error(`Failed to create Sales Order from ${pi.pi_no}.`);
     }
   };
 
   const handleSavePI = async (formData) => {
     try {
-      if (formData.id) {
-        await api.updateProformaInvoice(formData.id, formData);
-      } else {
-        await api.createProformaInvoice(formData);
+      const saved = formData.id
+        ? await api.updateProformaInvoice(formData.id, formData)
+        : await api.createProformaInvoice(formData);
+      if (!saved) {
+        feedback.error('Failed to save Proforma Invoice. Please verify all fields and try again.');
+        return;
       }
+      feedback.success('Proforma Invoice saved.');
       setEditModalOpen(false);
       loadData();
     } catch (err) {
       console.error('Failed to save PI:', err);
+      feedback.error('Failed to save Proforma Invoice.');
     }
   };
 
@@ -476,30 +490,35 @@ function EditPIModal({ pi, onClose, onSave }) {
     }
   };
 
-  const handleItemChange = (idx, field, value) => {
-    const newItems = [...formData.items];
-    newItems[idx] = { ...newItems[idx], [field]: value };
+  const handleItemChange = (idx, fieldOrPatch, value) => {
+    setFormData((prev) => {
+      const patch = typeof fieldOrPatch === 'object' && fieldOrPatch !== null
+        ? fieldOrPatch
+        : { [fieldOrPatch]: value };
+      const newItems = [...prev.items];
+      const updated = { ...newItems[idx], ...patch };
+      const q = parseFloat(updated.quantity) || 0;
+      const r = parseFloat(updated.rate_usd) || 0;
+      updated.amount_usd = Number((q * r).toFixed(2));
+      updated.total_qty_str = `${q} ${updated.unit || ''}`.trim();
+      newItems[idx] = updated;
 
-    // Recompute total amount for this row
-    if (field === 'quantity' || field === 'rate_usd') {
-      const q = parseFloat(field === 'quantity' ? value : newItems[idx].quantity) || 0;
-      const r = parseFloat(field === 'rate_usd' ? value : newItems[idx].rate_usd) || 0;
-      newItems[idx].amount_usd = Number((q * r).toFixed(2));
-      newItems[idx].total_qty_str = `${q} ${newItems[idx].unit}`;
-    }
+      const grandUsd = newItems.reduce((acc, it) => acc + (Number(it.amount_usd) || 0), 0);
+      const exRate = parseFloat(prev.exchange_rate) || 26244.07;
+      const advRaw = parseFloat(prev.advance_amount) || 0;
+      const advUsd = String(prev.advance_type || '').toUpperCase() === 'PERCENT'
+        ? grandUsd * (Math.max(0, Math.min(advRaw, 100)) / 100)
+        : advRaw;
+      const toBePaid = Math.max(0, grandUsd - advUsd);
 
-    // Recompute grand totals
-    const grandUsd = newItems.reduce((acc, it) => acc + (Number(it.amount_usd) || 0), 0);
-    const exRate = parseFloat(formData.exchange_rate) || 26244.07;
-    const adv = parseFloat(formData.advance_amount) || 0;
-
-    setFormData(prev => ({
-      ...prev,
-      items: newItems,
-      grand_total_usd: Number(grandUsd.toFixed(2)),
-      grand_total_vnd: Number((grandUsd * exRate).toFixed(2)),
-      to_be_paid: Number((grandUsd - adv).toFixed(2))
-    }));
+      return {
+        ...prev,
+        items: newItems,
+        grand_total_usd: Number(grandUsd.toFixed(2)),
+        grand_total_vnd: Number((toBePaid * exRate).toFixed(2)),
+        to_be_paid: Number(toBePaid.toFixed(2)),
+      };
+    });
   };
 
   const addItemRow = () => {
@@ -852,10 +871,14 @@ function EditPIModal({ pi, onClose, onSave }) {
                           value={it.product_name}
                           onChange={e => {
                             const p = SAMPLE_PRODUCTS.find(x => x.name === e.target.value);
-                            handleItemChange(idx, 'product_name', e.target.value);
                             if (p) {
-                              handleItemChange(idx, 'unit', p.unit);
-                              handleItemChange(idx, 'rate_usd', p.default_price);
+                              handleItemChange(idx, {
+                                product_name: e.target.value,
+                                unit: p.unit,
+                                rate_usd: p.default_price,
+                              });
+                            } else {
+                              handleItemChange(idx, 'product_name', e.target.value);
                             }
                           }}
                           className="w-full px-2 py-1.5 border border-slate-300 rounded-md font-semibold text-slate-800 focus:border-emerald-600"
@@ -1044,6 +1067,10 @@ function EditPIModal({ pi, onClose, onSave }) {
                 </span>
               </div>
 
+              {formData.id && (
+                <CustomFieldsPanel entityType="proforma_invoice" entityId={formData.id} />
+              )}
+
               <div className="pt-4 flex items-center justify-end space-x-3">
                 <button
                   type="button"
@@ -1057,7 +1084,7 @@ function EditPIModal({ pi, onClose, onSave }) {
                   onClick={() => onSave(formData)}
                   className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-black rounded-lg shadow-sm transition-all text-xs"
                 >
-                  UPDATE
+                  {formData.id ? 'UPDATE' : 'CREATE PROFORMA INVOICE'}
                 </button>
               </div>
             </div>
@@ -1072,6 +1099,7 @@ function EditPIModal({ pi, onClose, onSave }) {
 // OFFICIAL PROFORMA INVOICE PREVIEW MODAL (Reproducing Screenshot 8)
 // ═══════════════════════════════════════════════════════════════════
 function PreviewPIModal({ pi, onClose }) {
+  const feedback = useFeedback();
   const handlePrint = () => {
     window.print();
   };
@@ -1086,6 +1114,16 @@ function PreviewPIModal({ pi, onClose }) {
             <span className="font-black text-slate-800 text-sm uppercase">PI NO.: {pi.pi_no}</span>
           </div>
           <div className="flex items-center space-x-2">
+            <button
+              onClick={async () => {
+                const res = await api.downloadPdf(`/pdf/proforma-invoice/${encodeURIComponent(pi.id)}`, `PI_${pi.pi_no || pi.id}.pdf`);
+                if (!res.ok) feedback.error(res.error || 'Could not download PDF');
+              }}
+              className="flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-sm"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>DOWNLOAD PDF</span>
+            </button>
             <button
               onClick={handlePrint}
               className="flex items-center space-x-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-lg shadow-sm"
@@ -1102,8 +1140,8 @@ function PreviewPIModal({ pi, onClose }) {
           </div>
         </div>
 
-        {/* Printable Invoice Sheet (exact visual match to Screenshot 8) */}
-        <div className="p-8 space-y-6 text-xs text-slate-800">
+        {/* Printable Invoice Sheet */}
+        <div className="print-document p-8 space-y-6 text-xs text-slate-800">
           {/* Brand Logo & Top Meta */}
           <div className="flex items-start justify-between border-b border-slate-200 pb-4">
             <div className="flex items-center space-x-3">
@@ -1234,7 +1272,7 @@ function PreviewPIModal({ pi, onClose }) {
               </div>
               <div className="flex justify-between font-black text-slate-900 text-sm pt-2 border-t border-slate-200">
                 <span>Balance Due:</span>
-                <span>${Number(pi.to_be_paid || pi.grand_total_usd || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+                <span>${Number(pi.to_be_paid ?? pi.grand_total_usd ?? 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between text-[11px] font-bold text-emerald-800 pt-1">
                 <span>VND Equiv (@{pi.exchange_rate || '26,244'}):</span>

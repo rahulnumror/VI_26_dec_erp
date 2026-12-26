@@ -62,7 +62,7 @@ def get_inventory_items(
         message="Warehouse inventory fetched successfully"
     )
 
-@router.post("/items", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+@router.post("/items", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("STOCKIN_GRN_CREATE", "EXPORTPURCHASEORDERS_EDIT"))])
 def create_inventory_item(payload: InventoryItemCreate):
     """Register a new warehouse inventory lot"""
     new_id = f"WH-INV-{uuid.uuid4().hex[:6].upper()}"
@@ -101,7 +101,7 @@ def get_warehouse_transactions(
     txns = db_manager.execute_query(sql, params)
     return ApiResponse(data=txns, message="Warehouse movements fetched successfully")
 
-@router.post("/transactions", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+@router.post("/transactions", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("STOCKIN_GRN_CREATE", "EXPORTPURCHASEORDERS_EDIT"))])
 def create_warehouse_transaction(payload: WarehouseTransactionCreate):
     """Record warehouse receipt, delivery, return or dispatch note"""
     new_id = f"TXN-{uuid.uuid4().hex[:6].upper()}"
@@ -150,7 +150,7 @@ def get_warehouse_damages(
     damages = db_manager.execute_query(sql, params)
     return ApiResponse(data=damages, message="Warehouse damage records fetched successfully")
 
-@router.post("/damages", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED)
+@router.post("/damages", response_model=ApiResponse[Dict[str, Any]], status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_permissions("STOCKIN_GRN_CREATE", "EXPORTLOADINGQCS_CREATE"))])
 def create_warehouse_damage(payload: WarehouseDamageCreate):
     """Record loss due to storage damage or moisture shrinkage"""
     new_id = f"DMG-{uuid.uuid4().hex[:6].upper()}"

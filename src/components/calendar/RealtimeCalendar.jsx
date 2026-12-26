@@ -76,11 +76,13 @@ const transformHolidayToEvent = (h) => {
 };
 
 export default function RealtimeCalendar() {
-  const [currentDate, setCurrentDate] = useState(new Date(2026, 8, 5)); // September 5, 2026 (Local Context)
-  const [todayDate] = useState(new Date(2026, 8, 5)); // Today reference
-  const [liveTime, setLiveTime] = useState(new Date());
+  const nowInit = new Date();
+  const todayIso = `${nowInit.getFullYear()}-${String(nowInit.getMonth() + 1).padStart(2, '0')}-${String(nowInit.getDate()).padStart(2, '0')}`;
+  const [currentDate, setCurrentDate] = useState(nowInit);
+  const [todayDate] = useState(nowInit);
+  const [liveTime, setLiveTime] = useState(nowInit);
   const [viewMode, setViewMode] = useState('MONTH'); // 'MONTH' | 'WEEK' | 'DAY'
-  const [selectedDay, setSelectedDay] = useState(5);
+  const [selectedDay, setSelectedDay] = useState(nowInit.getDate());
   const [categoryFilter, setCategoryFilter] = useState('ALL');
   const [showAddModal, setShowAddModal] = useState(false);
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -88,10 +90,10 @@ export default function RealtimeCalendar() {
   // Form state for adding new events
   const [newEvent, setNewEvent] = useState({
     title: '',
-    date: '2026-09-05',
+    date: todayIso,
     time: '10:00 AM',
     category: 'Shipment',
-    location: 'Port of Nhava Sheva / Lab',
+    location: '',
     description: ''
   });
 
@@ -471,12 +473,25 @@ export default function RealtimeCalendar() {
       } catch (err) {}
     } else {
       const eventTypeMap = { 'Shipment': 'SHIPMENT', 'Compliance': 'INSPECTION', 'Agro': 'TRAINING', 'Meeting': 'MEETING', 'Procurement': 'MEETING' };
+      const match12 = String(newEvent.time || '10:00 AM').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      let startH = 10;
+      let startM = 0;
+      if (match12) {
+        startH = parseInt(match12[1], 10);
+        startM = parseInt(match12[2], 10);
+        const mer = match12[3].toUpperCase();
+        if (mer === 'PM' && startH < 12) startH += 12;
+        if (mer === 'AM' && startH === 12) startH = 0;
+      }
+      const endH = Math.min(23, startH + 1);
+      const startIso = `${newEvent.date}T${String(startH).padStart(2, '0')}:${String(startM).padStart(2, '0')}:00`;
+      const endIso = `${newEvent.date}T${String(endH).padStart(2, '0')}:${String(startM).padStart(2, '0')}:00`;
       const result = await api.createCalendarEvent({
         title: newEvent.title,
         event_type: eventTypeMap[newEvent.category] || 'MEETING',
-        start_time: `${newEvent.date}T${newEvent.time.replace(' AM', ':00').replace(' PM', ':00')}`,
-        end_time: `${newEvent.date}T${newEvent.time.replace(' AM', ':00').replace(' PM', ':00')}`,
-        location: newEvent.location || 'SOILEX Bio-Hub',
+        start_time: startIso,
+        end_time: endIso,
+        location: newEvent.location || 'HQ',
         description: newEvent.description || '',
       });
       if (result) {

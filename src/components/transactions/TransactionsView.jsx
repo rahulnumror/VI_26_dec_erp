@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
 const TRANSACTION_TABS = [
   { id: 'GENERAL', label: 'LEDGER', badge: null, perms: ['PAYMENTLEDGERS_ACCESS'] },
@@ -13,13 +14,14 @@ const TRANSACTION_TABS = [
   { id: 'VENDOR', label: 'VENDOR LEDGER', badge: null, perms: ['PAYMENTLEDGERVENDORS_ACCESS'] },
   { id: 'BUYER', label: 'BUYER LEDGER', badge: null, perms: ['PAYMENTLEDGERBUYERS_ACCESS'] },
   { id: 'SUPPLIER', label: 'SUPPLIER LEDGER', badge: null, perms: ['PAYMENTLEDGERVENDORS_ACCESS', 'ACCOUNTPAYABLES_ACCESS'] },
-  { id: 'EMPLOYEE_EXPENSE', label: 'EMPLOYEE EXPENSE', badge: 1, perms: ['EXPENSES_ACCESS'] },
+  { id: 'EMPLOYEE_EXPENSE', label: 'EMPLOYEE EXPENSE', badge: null, perms: ['EXPENSES_ACCESS'] },
   { id: 'OFFICE_EXPENSE', label: 'OFFICE EXPENSE', badge: null, perms: ['EXPENSEOFFICES_ACCESS'] },
   { id: 'SALARY_PAYMENT', label: 'SALARY PAYMENT', badge: null, perms: ['PAYROLLSALARYPAYMENTS_ACCESS', 'PAYROLLSALARYS_ACCESS'] },
 ];
 
 export default function TransactionsView({ initialTab = 'GENERAL' }) {
   const { hasAnyPermission, user } = useAuth();
+  const { baseCurrency, displayCurrency, convert, formatInDisplay, formatMoney } = useCurrency();
   const visibleTabs = TRANSACTION_TABS.filter((t) => hasAnyPermission(t.perms));
   const fallbackTab = visibleTabs[0]?.id || 'GENERAL';
   const [activeTab, setActiveTab] = useState(() => {
@@ -76,8 +78,8 @@ export default function TransactionsView({ initialTab = 'GENERAL' }) {
     }
   };
 
-  const totalDebit = entries.reduce((acc, it) => acc + (Number(it.debit) || 0), 0);
-  const totalCredit = entries.reduce((acc, it) => acc + (Number(it.credit) || 0), 0);
+  const totalDebit = entries.reduce((acc, it) => acc + convert(Number(it.debit) || 0, it.currency || baseCurrency, displayCurrency), 0);
+  const totalCredit = entries.reduce((acc, it) => acc + convert(Number(it.credit) || 0, it.currency || baseCurrency, displayCurrency), 0);
 
   return (
     <div className="p-4 sm:p-6 space-y-6 w-full max-w-full min-w-0">
@@ -136,8 +138,8 @@ export default function TransactionsView({ initialTab = 'GENERAL' }) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase text-slate-400">Total Inflow / Debit</p>
-            <p className="text-xl font-black text-emerald-700 pt-0.5">${totalDebit.toLocaleString()}</p>
+            <p className="text-[10px] font-bold uppercase text-slate-400">Total Inflow / Debit ({displayCurrency})</p>
+            <p className="text-xl font-black text-emerald-700 pt-0.5">{formatMoney(totalDebit, displayCurrency)}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center font-bold">
             <ArrowDownLeft className="w-5 h-5" />
@@ -146,8 +148,8 @@ export default function TransactionsView({ initialTab = 'GENERAL' }) {
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase text-slate-400">Total Outflow / Credit</p>
-            <p className="text-xl font-black text-rose-600 pt-0.5">${totalCredit.toLocaleString()}</p>
+            <p className="text-[10px] font-bold uppercase text-slate-400">Total Outflow / Credit ({displayCurrency})</p>
+            <p className="text-xl font-black text-rose-600 pt-0.5">{formatMoney(totalCredit, displayCurrency)}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center font-bold">
             <ArrowUpRight className="w-5 h-5" />
@@ -156,8 +158,8 @@ export default function TransactionsView({ initialTab = 'GENERAL' }) {
 
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs flex items-center justify-between">
           <div>
-            <p className="text-[10px] font-bold uppercase text-slate-400">Net Ledger Balance</p>
-            <p className="text-xl font-black text-slate-900 pt-0.5">${(totalDebit - totalCredit).toLocaleString()}</p>
+            <p className="text-[10px] font-bold uppercase text-slate-400">Net Ledger Balance ({displayCurrency})</p>
+            <p className="text-xl font-black text-slate-900 pt-0.5">{formatMoney(totalDebit - totalCredit, displayCurrency)}</p>
           </div>
           <div className="w-10 h-10 rounded-lg bg-blue-50 text-[#1E40AF] flex items-center justify-center font-bold">
             <DollarSign className="w-5 h-5" />
@@ -176,9 +178,9 @@ export default function TransactionsView({ initialTab = 'GENERAL' }) {
                 <th className="px-4 py-3">Account Code & Name</th>
                 <th className="px-4 py-3">Party / Beneficiary</th>
                 <th className="px-4 py-3">Reference No</th>
-                <th className="px-4 py-3 text-right">Debit ($)</th>
-                <th className="px-4 py-3 text-right">Credit ($)</th>
-                <th className="px-4 py-3 text-right">Net Balance ($)</th>
+                <th className="px-4 py-3 text-right">Debit ({displayCurrency})</th>
+                <th className="px-4 py-3 text-right">Credit ({displayCurrency})</th>
+                <th className="px-4 py-3 text-right">Net Balance ({displayCurrency})</th>
                 <th className="px-4 py-3 text-center">Status</th>
                 <th className="px-4 py-3">Remarks</th>
               </tr>
@@ -214,22 +216,33 @@ export default function TransactionsView({ initialTab = 'GENERAL' }) {
                       {item.reference_no || '—'}
                     </td>
                     <td className="px-4 py-3.5 text-right font-black text-emerald-700">
-                      {item.debit > 0 ? `$${Number(item.debit).toLocaleString()}` : '—'}
+                      {item.debit > 0 ? formatInDisplay(item.debit, item.currency || baseCurrency) : '—'}
                     </td>
                     <td className="px-4 py-3.5 text-right font-black text-rose-600">
-                      {item.credit > 0 ? `$${Number(item.credit).toLocaleString()}` : '—'}
+                      {item.credit > 0 ? formatInDisplay(item.credit, item.currency || baseCurrency) : '—'}
                     </td>
                     <td className="px-4 py-3.5 text-right font-black text-slate-900">
-                      ${Number(item.balance || (item.debit - item.credit)).toLocaleString()}
+                      {formatInDisplay(item.balance ?? ((Number(item.debit) || 0) - (Number(item.credit) || 0)), item.currency || baseCurrency)}
                     </td>
                     <td className="px-4 py-3.5 text-center">
-                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase tracking-wider ${
-                        item.status === 'POSTED'
-                          ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
-                          : 'bg-amber-100 text-amber-800 border-amber-200'
-                      }`}>
-                        {item.status}
-                      </span>
+                      <div className="inline-flex items-center gap-1.5">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[9px] font-bold border uppercase tracking-wider ${
+                          item.status === 'POSTED'
+                            ? 'bg-emerald-100 text-emerald-800 border-emerald-200'
+                            : 'bg-amber-100 text-amber-800 border-amber-200'
+                        }`}>
+                          {item.status}
+                        </span>
+                        {item.status !== 'POSTED' && (
+                          <button
+                            type="button"
+                            onClick={() => handleStatusUpdate(item.id, 'POSTED')}
+                            className="px-1.5 py-0.5 text-[9px] font-bold rounded bg-emerald-600 text-white hover:bg-emerald-700"
+                          >
+                            POST
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3.5 text-slate-500 text-[11px] max-w-xs truncate">
                       {item.remarks || '—'}

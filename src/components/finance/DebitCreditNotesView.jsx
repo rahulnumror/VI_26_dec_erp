@@ -13,8 +13,12 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
+import { useCurrency } from '../../context/CurrencyContext';
+import { useFeedback } from '../ui';
 
 export default function DebitCreditNotesView() {
+  const { currencies, baseCurrency, displayCurrency, convert, formatInDisplay, formatMoney } = useCurrency();
+  const feedback = useFeedback();
   const [notes, setNotes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -82,8 +86,12 @@ export default function DebitCreditNotesView() {
     }
   };
 
-  const totalDebit = notes.filter(n => n.note_type === 'DEBIT_NOTE').reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
-  const totalCredit = notes.filter(n => n.note_type === 'CREDIT_NOTE').reduce((acc, curr) => acc + (parseFloat(curr.amount) || 0), 0);
+  const totalDebit = notes
+    .filter(n => n.note_type === 'DEBIT_NOTE')
+    .reduce((acc, curr) => acc + convert(parseFloat(curr.amount) || 0, curr.currency || baseCurrency, displayCurrency), 0);
+  const totalCredit = notes
+    .filter(n => n.note_type === 'CREDIT_NOTE')
+    .reduce((acc, curr) => acc + convert(parseFloat(curr.amount) || 0, curr.currency || baseCurrency, displayCurrency), 0);
 
   return (
     <div className="space-y-6">
@@ -91,8 +99,8 @@ export default function DebitCreditNotesView() {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Debit Notes</p>
-            <h3 className="text-2xl font-bold text-slate-900 mt-1">${totalDebit.toLocaleString()}</h3>
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Debit Notes ({displayCurrency})</p>
+            <h3 className="text-2xl font-bold text-slate-900 mt-1">{formatMoney(totalDebit, displayCurrency)}</h3>
             <p className="text-xs text-blue-700 mt-1">Shortage claims & expense recoveries</p>
           </div>
           <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center text-blue-700">
@@ -102,8 +110,8 @@ export default function DebitCreditNotesView() {
 
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Credit Notes</p>
-            <h3 className="text-2xl font-bold text-amber-600 mt-1">${totalCredit.toLocaleString()}</h3>
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Credit Notes ({displayCurrency})</p>
+            <h3 className="text-2xl font-bold text-amber-600 mt-1">{formatMoney(totalCredit, displayCurrency)}</h3>
             <p className="text-xs text-amber-700 mt-1">Discounts & commercial concessions</p>
           </div>
           <div className="w-12 h-12 bg-amber-50 rounded-xl flex items-center justify-center text-amber-600">
@@ -113,8 +121,8 @@ export default function DebitCreditNotesView() {
 
         <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm flex items-center justify-between">
           <div>
-            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Net Commercial Balance</p>
-            <h3 className="text-2xl font-bold text-emerald-600 mt-1">${(totalDebit - totalCredit).toLocaleString()}</h3>
+            <p className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Net Commercial Balance ({displayCurrency})</p>
+            <h3 className="text-2xl font-bold text-emerald-600 mt-1">{formatMoney(totalDebit - totalCredit, displayCurrency)}</h3>
             <p className="text-xs text-emerald-700 mt-1">Active adjustments ledger</p>
           </div>
           <div className="w-12 h-12 bg-emerald-50 rounded-xl flex items-center justify-center text-emerald-600">
@@ -125,6 +133,7 @@ export default function DebitCreditNotesView() {
 
       {/* Table */}
       <DataTable
+        loading={loading}
         columns={[
           {
             key: 'note_no',
@@ -161,9 +170,16 @@ export default function DebitCreditNotesView() {
           },
           {
             key: 'amount',
-            header: 'ADJUSTMENT AMOUNT',
+            header: `ADJUSTMENT (${displayCurrency})`,
             align: 'right',
-            render: (val) => <span className="font-mono font-bold text-slate-900">${(val || 0).toLocaleString()}</span>
+            render: (val, row) => (
+              <div className="text-right">
+                <span className="font-mono font-bold text-slate-900">{formatInDisplay(val || 0, row?.currency || baseCurrency)}</span>
+                {(row?.currency && row.currency !== displayCurrency) && (
+                  <div className="text-[10px] font-mono text-slate-400">{formatMoney(val || 0, row.currency)}</div>
+                )}
+              </div>
+            )
           },
           {
             key: 'reason',
@@ -187,6 +203,24 @@ export default function DebitCreditNotesView() {
               }`}>
                 {val}
               </span>
+            )
+          },
+          {
+            key: 'actions',
+            header: 'PDF',
+            align: 'center',
+            excludeFromExport: true,
+            render: (_, row) => (
+              <button
+                type="button"
+                onClick={async () => {
+                  const res = await api.downloadPdf(`/pdf/note/${encodeURIComponent(row.id)}`, `${row.note_type || 'NOTE'}_${row.note_no || row.id}.pdf`);
+                  if (!res.ok) feedback.error(res.error || 'Could not download note PDF');
+                }}
+                className="px-2 py-1 text-[10px] font-bold rounded bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100"
+              >
+                PDF
+              </button>
             )
           }
         ]}
@@ -275,7 +309,7 @@ export default function DebitCreditNotesView() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">Invoice Reference</label>
                   <input
@@ -287,7 +321,19 @@ export default function DebitCreditNotesView() {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">Amount ($ USD)</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Currency</label>
+                  <select
+                    value={form.currency}
+                    onChange={(e) => setForm({ ...form, currency: e.target.value })}
+                    className="w-full text-sm border border-slate-300 rounded-lg p-2 font-mono font-bold"
+                  >
+                    {currencies.map((c) => (
+                      <option key={c.code} value={c.code}>{c.code}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">Amount ({form.currency})</label>
                   <input
                     type="number"
                     step="0.01"

@@ -21,84 +21,18 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 
-const FALLBACK_ANALYTICS = {
-  fiscalYear: '2026',
-  totalExportUSD: 7000000,
-  totalImportUSD: 240000,
-  topCommodities: [
-    { commodity: 'Whole Spices (Pepper & Cardamom)', sharePercent: 48, revenueUSD: 3360000 },
-    { commodity: 'Animal Feed (Rice DDGS & SBM)', sharePercent: 32, revenueUSD: 2240000 },
-    { commodity: 'Commodities & Grains (Rice & Tea)', sharePercent: 20, revenueUSD: 1400000 },
-  ],
-  regionalDistribution: [
-    { region: 'Middle East (UAE & Saudi Arabia)', cbm: 9800.5 },
-    { region: 'European Union (Germany & Netherlands)', cbm: 6450.2 },
-    { region: 'Southeast Asia (Vietnam & Singapore)', cbm: 4641.6 },
-  ],
+import { useCurrency } from '../../context/CurrencyContext';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { PageHeader, Button } from '../ui';
+
+const EMPTY_ANALYTICS = {
+  fiscalYear: String(new Date().getFullYear()),
+  baseCurrency: 'USD',
+  totalExportUSD: 0,
+  totalImportUSD: 0,
+  topCommodities: [],
+  regionalDistribution: [],
 };
-
-const FALLBACK_AUDIT_LOGS = [
-  { id: 'AUD-101', action: 'EXPORT_INVOICE_GENERATED', user: 'Vũ Thị Hoan', detail: 'Generated BL MEDU-BL-99201 for Dubai consignment', timestamp: '2026-09-05 14:20:10', facility: 'Hanoi HQ / Trade Desk', ip: '10.14.2.45' },
-  { id: 'AUD-102', action: 'FSSAI_LAB_SAMPLE_APPROVED', user: 'Rajesh Sharma', detail: 'Approved Moisture 11.2% for Black Pepper Lot 88', timestamp: '2026-09-05 11:05:44', facility: 'Kochi Spices Extraction Lab', ip: '10.14.3.112' },
-  { id: 'AUD-103', action: 'CONTAINER_SEAL_VERIFIED', user: 'Nguyễn Văn Hùng', detail: 'Customs seal verified at Hai Phong Berth 3', timestamp: '2026-09-05 09:30:15', facility: 'Hai Phong Berth Terminal', ip: '10.14.4.89' },
-  { id: 'AUD-104', action: 'PAYROLL_TIMESHEET_APPROVED', user: 'Priya Nair', detail: 'Statutory compliance sign-off for corporate timesheets', timestamp: '2026-10-19 18:00:00', facility: 'HR Operations / Kochi', ip: '10.14.3.210' },
-  { id: 'AUD-105', action: 'ISO_22000_BATCH_CLEARED', user: 'Dr. Ramesh Sundaram', detail: 'Clean microbiological test report issued for Cardamom 8mm+', timestamp: '2026-10-21 15:45:22', facility: 'QA Bio-Analytical Center', ip: '10.14.1.15' },
-];
-
-const FALLBACK_CLIENT_AUDITS = [
-  {
-    id: 'ADT-2026-01',
-    audit_name: 'ISO 22000 & HACCP Plant Re-certification Audit',
-    partner: 'SGS International Food Safety Bureau',
-    facility: 'Kochi Spices Extraction & Terminal (BR-KC)',
-    date: '2026-10-14',
-    lead_auditor: 'Dr. Ramesh Sundaram (Lead ISO Auditor)',
-    scope: 'Moisture <11.0%, Piperine extraction assay, and sanitary storage controls',
-    status: 'COMPLIANT_ZERO_DEFECT',
-    rating: 'GRADE A (99.4%)',
-    findings: 'All laboratory calibration and cryogenic batch packing line fully compliant with international food hygiene regulations.',
-    standards: 'ISO 22000 : 2018 · CODEX STAN 193 · FSSAI Reg. 2021',
-  },
-  {
-    id: 'ADT-2026-02',
-    audit_name: 'UAE Consignment Quality & Specification Audit',
-    partner: 'Al Rawdah Trading LLC Procurement Delegation',
-    facility: 'Hanoi Agro Bio-Hub & Terminal (BR-HN)',
-    date: '2026-10-08',
-    lead_auditor: 'Tariq Al-Mansoor (Chief Buyer QA)',
-    scope: 'Black Pepper 550 G/L ASTA lots 88-92 export quality clearance',
-    status: 'PASSED_EXPORT_READY',
-    rating: 'APPROVED FOR SHIPMENT',
-    findings: 'Container seals SLX-7801 & SLX-7802 approved for Jebel Ali discharge. Visual inspection 100% compliant.',
-    standards: 'ASTA Cleanliness Specs · UAE Food Safety Directives',
-  },
-  {
-    id: 'ADT-2026-03',
-    audit_name: 'EU Pesticide & Residue Safety Audit',
-    partner: 'Naturex GmbH Technical Regulatory Team',
-    facility: 'Hai Phong Port Logistics Depot (BR-HP)',
-    date: '2026-09-28',
-    lead_auditor: 'Helena Krause (Senior Toxicologist)',
-    scope: 'Green Cardamom 8mm+ heavy metal & aflatoxin chromatography',
-    status: 'VERIFIED_COMPLIANT',
-    rating: 'EU IMPORT CLEARED',
-    findings: 'Zero pesticide residue detected. Chromatography assay demonstrates total aflatoxin < 4.0 ppb (EU standard).',
-    standards: 'Regulation (EC) No 396/2005 · European Pharmacopoeia',
-  },
-  {
-    id: 'ADT-2026-04',
-    audit_name: 'Quarantine & Phytosanitary Export Inspection',
-    partner: 'Vietnam Plant Protection & Quarantine Authority',
-    facility: 'Hai Phong Port Berth 3 Depot',
-    date: '2026-09-19',
-    lead_auditor: 'Trịnh Quang Minh (Chief Quarantine Inspector)',
-    scope: 'Export Phytosanitary inspection for Rice DDGS animal feed consignment',
-    status: 'OFFICIALLY_CERTIFIED',
-    rating: 'CERTIFICATE ISSUED',
-    findings: 'Phytosanitary certificate VN-2026-PHYTO-889 approved for Hamburg sea freight dispatch.',
-    standards: 'IPPC ISPM 12 · Vietnam Plant Quarantine Act 2013',
-  },
-];
 
 function formatUSD(amount) {
   if (!amount && amount !== 0) return 'N/A';
@@ -119,10 +53,17 @@ function getActionBadge(action) {
 }
 
 export default function ReportsView({ isVisits = false }) {
+  const { baseCurrency, formatInDisplay } = useCurrency();
+  const { branding } = useBusinessConfig();
   const [activeTab, setActiveTab] = useState(isVisits ? 'VISITS' : 'REVENUE');
-  const [analytics, setAnalytics] = useState(FALLBACK_ANALYTICS);
-  const [auditLogs, setAuditLogs] = useState(FALLBACK_AUDIT_LOGS);
-  const [clientAudits, setClientAudits] = useState(FALLBACK_CLIENT_AUDITS);
+  const [analytics, setAnalytics] = useState(EMPTY_ANALYTICS);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [clientAudits, setClientAudits] = useState([]);
+  const [showAddAudit, setShowAddAudit] = useState(false);
+  const [auditForm, setAuditForm] = useState({
+    audit_name: '', partner: '', facility: '', date: new Date().toISOString().slice(0, 10),
+    lead_auditor: '', scope: '', rating: 'GRADE A', findings: '', standards: ''
+  });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [notification, setNotification] = useState(null);
@@ -130,9 +71,7 @@ export default function ReportsView({ isVisits = false }) {
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
-    if (isVisits) {
-      setActiveTab('VISITS');
-    }
+    setActiveTab(isVisits ? 'VISITS' : 'REVENUE');
   }, [isVisits]);
 
   const notify = (type, msg) => {
@@ -145,16 +84,18 @@ export default function ReportsView({ isVisits = false }) {
     else setLoading(true);
 
     try {
-      const [analyticsData, logsData] = await Promise.all([
+      const [analyticsData, logsData, auditsData] = await Promise.all([
         api.getExportRevenueAnalytics(),
         api.getAuditLogs(),
+        api.getClientAudits(),
       ]);
 
       if (analyticsData) setAnalytics(analyticsData);
-      if (logsData && logsData.length > 0) setAuditLogs(logsData);
-      if (isRefresh) notify('success', 'Intelligence and audit data refreshed.');
+      setAuditLogs(Array.isArray(logsData) ? logsData : []);
+      setClientAudits(Array.isArray(auditsData) ? auditsData : []);
+      if (isRefresh) notify('success', 'Intelligence and audit data refreshed from live database.');
     } catch {
-      if (isRefresh) notify('error', 'Failed to refresh data. Using cached values.');
+      if (isRefresh) notify('error', 'Failed to refresh live report data.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -192,32 +133,16 @@ export default function ReportsView({ isVisits = false }) {
 
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-xl border border-[#E2E8F0] shadow-card">
-        <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#1E40AF] flex items-center justify-center border border-blue-200 shrink-0">
-            {activeTab === 'VISITS' ? <Handshake className="w-6 h-6" /> : <BarChart2 className="w-6 h-6" />}
-          </div>
-          <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight uppercase">
-              {activeTab === 'VISITS'
-                ? 'Client Visits & Trade Audits Management'
-                : 'BI & Export Intelligence Reports'}
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Fiscal Year {analytics.fiscalYear} • Regulatory Certifications • Global Quality Audits • System Traceability
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center space-x-2.5">
-          <button
-            onClick={() => fetchData(true)}
-            disabled={refreshing}
-            className="flex items-center space-x-1.5 px-4 py-2 bg-[#1E40AF] hover:bg-blue-800 disabled:opacity-60 text-white text-xs font-semibold uppercase tracking-wider rounded-md shadow-sm transition-colors"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'REFRESHING...' : 'REFRESH DATA'}</span>
-          </button>
-        </div>
+        <PageHeader
+          breadcrumbs={['Reports & Field', activeTab === 'VISITS' ? 'Client Visits' : 'BI & Export Reports']}
+          title={activeTab === 'VISITS' ? 'Client Visits & Trade Audits' : 'BI & Export Intelligence Reports'}
+          subtitle={`Fiscal Year ${analytics.fiscalYear} · Regulatory certifications, quality audits & system traceability.`}
+          actions={
+            <Button size="sm" icon={RefreshCw} loading={refreshing} onClick={() => fetchData(true)}>
+              {refreshing ? 'Refreshing…' : 'Refresh Data'}
+            </Button>
+          }
+        />
       </div>
 
       {/* Module Navigation Tabs */}
@@ -374,27 +299,27 @@ export default function ReportsView({ isVisits = false }) {
           {/* Audit Metrics */}
           <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
             <div className="bg-white p-5 rounded-xl border border-[#E2E8F0] shadow-card">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Audits Completed</span>
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Audits Recorded</span>
               <p className="text-2xl font-black text-slate-900 mt-1">{clientAudits.length} Audits</p>
-              <span className="text-[11px] font-bold text-emerald-700">100% Passed · Zero Defect</span>
+              <span className="text-[11px] font-bold text-emerald-700">Live from ERP database</span>
             </div>
 
             <div className="bg-white p-5 rounded-xl border border-[#E2E8F0] shadow-card">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Quality Rating</span>
-              <p className="text-2xl font-black text-[#1E40AF] mt-1">Grade A (99.4%)</p>
-              <span className="text-[11px] font-medium text-slate-500">ISO 22000 Certified</span>
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Latest Audit Date</span>
+              <p className="text-2xl font-black text-[#1E40AF] mt-1">{clientAudits[0]?.date || '—'}</p>
+              <span className="text-[11px] font-medium text-slate-500">{clientAudits[0]?.partner || 'No audits yet'}</span>
             </div>
 
             <div className="bg-white p-5 rounded-xl border border-[#E2E8F0] shadow-card">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Next Scheduled Audit</span>
-              <p className="text-2xl font-black text-amber-600 mt-1">15 Nov 2026</p>
-              <span className="text-[11px] font-medium text-slate-500">Dubai Trade Terminal</span>
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Export Volume</span>
+              <p className="text-2xl font-black text-amber-600 mt-1">{formatInDisplay(analytics.totalExportUSD || 0, analytics.baseCurrency || baseCurrency)}</p>
+              <span className="text-[11px] font-medium text-slate-500">Live Sales Orders</span>
             </div>
 
             <div className="bg-white p-5 rounded-xl border border-[#E2E8F0] shadow-card">
-              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Compliance Health</span>
-              <p className="text-2xl font-black text-emerald-700 mt-1">Audit Ready</p>
-              <span className="text-[11px] font-medium text-emerald-600">Zero Non-conformances</span>
+              <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">Audit Logs Captured</span>
+              <p className="text-2xl font-black text-emerald-700 mt-1">{auditLogs.length}</p>
+              <span className="text-[11px] font-medium text-emerald-600">System access &amp; activity trail</span>
             </div>
           </div>
 
@@ -410,15 +335,24 @@ export default function ReportsView({ isVisits = false }) {
                 </p>
               </div>
 
-              <div className="relative">
-                <input
-                  type="text"
-                  placeholder="Search audits by partner or facility..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-8 pr-3 py-1.5 text-xs border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#1E40AF] w-64"
-                />
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              <div className="flex items-center gap-2">
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Search audits by partner or facility..."
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    className="pl-8 pr-3 py-1.5 text-xs border border-[#E2E8F0] rounded-lg focus:outline-none focus:border-[#1E40AF] w-64"
+                  />
+                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddAudit(true)}
+                  className="px-3 py-1.5 bg-[#1E40AF] hover:bg-blue-800 text-white rounded-lg text-xs font-bold whitespace-nowrap"
+                >
+                  + Record Audit
+                </button>
               </div>
             </div>
 
@@ -568,7 +502,7 @@ export default function ReportsView({ isVisits = false }) {
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 font-medium mt-0.5">
-                    SOILEX Life Science Quality Assurance &amp; Food Safety Compliance
+                    {branding?.company_name || 'Enterprise'} Quality Assurance &amp; Food Safety Compliance
                   </p>
                 </div>
               </div>
@@ -670,6 +604,71 @@ export default function ReportsView({ isVisits = false }) {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {showAddAudit && (
+        <div className="fixed inset-0 z-[100] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <h3 className="font-black text-slate-900 text-sm uppercase">Record Client / Compliance Audit</h3>
+              <button type="button" onClick={() => setShowAddAudit(false)} className="p-1 hover:bg-slate-200 rounded text-slate-500">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                const created = await api.createClientAudit(auditForm);
+                if (created) {
+                  setClientAudits((prev) => [created, ...prev]);
+                  setShowAddAudit(false);
+                  setAuditForm({
+                    audit_name: '', partner: '', facility: '', date: new Date().toISOString().slice(0, 10),
+                    lead_auditor: '', scope: '', rating: 'GRADE A', findings: '', standards: ''
+                  });
+                  notify('success', `Audit ${created.id} saved to database.`);
+                } else {
+                  notify('error', 'Failed to record audit. Check permissions.');
+                }
+              }}
+              className="p-5 space-y-3 text-xs"
+            >
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Audit Title *</label>
+                <input required value={auditForm.audit_name} onChange={e => setAuditForm({ ...auditForm, audit_name: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="e.g. ISO 22000 Surveillance Audit" />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Partner / Auditor Org *</label>
+                  <input required value={auditForm.partner} onChange={e => setAuditForm({ ...auditForm, partner: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="e.g. SGS" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Audit Date *</label>
+                  <input type="date" required value={auditForm.date} onChange={e => setAuditForm({ ...auditForm, date: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Facility / Branch</label>
+                  <input value={auditForm.facility} onChange={e => setAuditForm({ ...auditForm, facility: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="e.g. HQ Warehouse" />
+                </div>
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Rating / Result</label>
+                  <input value={auditForm.rating} onChange={e => setAuditForm({ ...auditForm, rating: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" placeholder="e.g. GRADE A" />
+                </div>
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Scope</label>
+                <input value={auditForm.scope} onChange={e => setAuditForm({ ...auditForm, scope: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">Findings / Notes</label>
+                <textarea rows={2} value={auditForm.findings} onChange={e => setAuditForm({ ...auditForm, findings: e.target.value })} className="w-full px-3 py-2 border border-slate-300 rounded-lg" />
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-slate-200">
+                <button type="button" onClick={() => setShowAddAudit(false)} className="px-4 py-2 border border-slate-300 rounded-lg font-bold text-slate-600">Cancel</button>
+                <button type="submit" className="px-4 py-2 bg-[#1E40AF] hover:bg-blue-800 text-white rounded-lg font-bold">Save Audit</button>
+              </div>
+            </form>
           </div>
         </div>
       )}

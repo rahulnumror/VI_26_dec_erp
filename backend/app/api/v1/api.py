@@ -23,6 +23,16 @@ from .endpoints import (
     proforma_invoices,
     transactions,
     accounts,
+    currencies,
+    studio,
+    pdf,
+    docs,
+    attachments,
+    search,
+    platform,
+    enterprise,
+    builder,
+    workspace_ux,
 )
 
 api_router = APIRouter()
@@ -30,8 +40,21 @@ api_router = APIRouter()
 # Authentication router handles public /login & /config, plus auth-gated /me, /switch, /users
 api_router.include_router(auth.router)
 
+# Public studio branding & uploaded asset routes (non-sensitive), with auth inside mutating routes
+api_router.include_router(studio.router)
+
 # Global authentication barrier across ALL enterprise business routers
 _auth_deps = [Depends(get_current_user)]
+
+api_router.include_router(currencies.router, dependencies=_auth_deps)
+api_router.include_router(pdf.router, dependencies=_auth_deps)
+api_router.include_router(docs.router, dependencies=_auth_deps)
+api_router.include_router(attachments.router, dependencies=_auth_deps)
+api_router.include_router(search.router, dependencies=_auth_deps)
+api_router.include_router(platform.router, dependencies=_auth_deps)
+api_router.include_router(enterprise.router, dependencies=_auth_deps)
+api_router.include_router(builder.router, dependencies=_auth_deps)
+api_router.include_router(workspace_ux.router, dependencies=_auth_deps)
 
 api_router.include_router(dashboard.router, dependencies=_auth_deps)
 api_router.include_router(products.router, dependencies=_auth_deps)

@@ -55,12 +55,30 @@ def _to_user_profile(user: Dict[str, Any], emp_id: Optional[str], perms: List[st
 
 @router.get("/config")
 def get_auth_config():
-    """Public UI feature flags so production builds hide demo credentials/impersonation automatically."""
+    """Public UI feature flags and live branding from Settings Studio."""
+    from .studio import get_studio_settings
+    studio = get_studio_settings()
+    demo_accounts = []
+    if settings.EXPOSE_DEMO_LOGIN:
+        demo_accounts = [
+            {"email": "admin@soilexlifescience.com", "role": "Executive Admin"},
+            {"email": "dev@soilexlifescience.com", "role": "Platform Developer"},
+            {"email": "priya.n@soilexlifescience.com", "role": "HR Manager"},
+            {"email": "hoan.vu@soilexlifescience.com", "role": "Sales & Export"},
+            {"email": "rajesh.s@soilexlifescience.com", "role": "QA Lab Director"},
+        ]
     return ApiResponse(
         data={
             "env": settings.ENV,
             "exposeDemoLogin": settings.EXPOSE_DEMO_LOGIN,
             "allowDemoSwitch": settings.ALLOW_DEMO_SWITCH,
+            "companyName": studio.get("company_name") or "Your Company ERP",
+            "tagline": studio.get("tagline") or "Enterprise Resource Planning System",
+            "logoUrl": studio.get("logo_url") or "",
+            "faviconUrl": studio.get("favicon_url") or "",
+            "primaryColor": studio.get("primary_color") or "#0284c7",
+            "defaultTheme": studio.get("default_theme") or "aurora",
+            "demoAccounts": demo_accounts,
         }
     )
 
@@ -106,10 +124,9 @@ def switch_user(
 ):
     """
     Authenticated session switch:
-    - In development (`ALLOW_DEMO_SWITCH=True`), an authenticated user can switch roles for testing.
-    - In production (`ALLOW_DEMO_SWITCH=False`), strictly restricted to ADMIN / IV_ADMIN.
+    Strictly restricted to Executive Administrators (ADMIN / IV_ADMIN) and requires ALLOW_DEMO_SWITCH or super-admin.
     """
-    if not settings.ALLOW_DEMO_SWITCH and not current_user.get("is_super_admin"):
+    if not current_user.get("is_super_admin"):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Role switching is restricted to Executive Administrators.",
@@ -260,3 +277,54 @@ def get_me(current_user: Dict[str, Any] = Depends(get_current_user)):
             permissions=current_user["permissions"],
         )
     )
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class AdminResetPasswordRequest(BaseModel):
+    user_id: Optional[str] = None
+    email: Optional[str] = None
+    new_password: str
+
+
+@router.post("/change-password", response_model=ApiResponse[Dict[str, Any]])
+def change_own_password(
+    payload: ChangePasswordRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    if len(payload.new_password or "") < 8:
+        raise HTTPException(status_code=400, detail="New password must be at least 8 characters long.")
+    user = db_manager.execute_one("SELECT id, hashed_password FROM users WHERE id = ?", [current_user["id"]])
+    if not user or not verify_password(payload.current_password, user.get("hashed_password") or ""):
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+    db_manager.execute_write(
+        "UPDATE users SET hashed_password = ? WHERE id = ?",
+        [get_password_hash(payload.new_password), current_user["id"]],
+    )
+    return ApiResponse(data={"id": current_user["id"]}, message="Password updated successfully")
+
+
+@router.post("/admin/reset-password", response_model=ApiResponse[Dict[str, Any]])
+def admin_reset_password(
+    payload: AdminResetPasswordRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user),
+):
+    if not current_user.get("is_super_admin"):
+        raise HTTPException(status_code=403, detail="Only Executive Administrators can reset user passwords.")
+    if len(payload.new_password or "") < 8:
+        raise HTTPException(status_code=400, detail="New password must be at least 8 characters long.")
+    target = None
+    if payload.user_id:
+        target = db_manager.execute_one("SELECT id, email FROM users WHERE id = ?", [payload.user_id])
+    elif payload.email:
+        target = db_manager.execute_one("SELECT id, email FROM users WHERE LOWER(email) = ?", [payload.email.strip().lower()])
+    if not target:
+        raise HTTPException(status_code=404, detail="Target user not found.")
+    db_manager.execute_write(
+        "UPDATE users SET hashed_password = ? WHERE id = ?",
+        [get_password_hash(payload.new_password), target["id"]],
+    )
+    return ApiResponse(data={"id": target["id"], "email": target["email"]}, message="Password reset successfully")

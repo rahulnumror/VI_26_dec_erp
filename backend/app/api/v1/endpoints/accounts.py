@@ -1,4 +1,4 @@
-import time
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
 from typing import List, Optional
 from ....repositories import get_repository
@@ -39,22 +39,12 @@ def get_payments(
         result.append(AccountsPaymentItem(**r))
     return ApiResponse(data=result)
 
-@router.post("/payments", response_model=ApiResponse[AccountsPaymentItem], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_CREATE", "EXPENSES_ACCOUNT_APPROVE", "EXPORTPOADVANCEPAYMENTS_PAYMENT_CREATE", "EXPORTPITRUCKINGPAYMENTS_PAYMENT_CREATE", "EXPORTCONTAINERPAYMENTS_PAYMENT_CREATE", "EXPORTPIEXPENSES_CREATE", "PAYMENTPAYEES_CREATE", "ACCOUNTS_EXPORT_ALL_PAYMENT_ACCESS"))])
+@router.post("/payments", response_model=ApiResponse[AccountsPaymentItem], status_code=201, dependencies=[Depends(require_permissions("EXPENSES_CREATE", "EXPENSES_ACCOUNT_APPROVE", "EXPORTPOADVANCEPAYMENTS_PAYMENT_CREATE", "EXPORTPITRUCKINGPAYMENTS_PAYMENT_CREATE", "EXPORTCONTAINERPAYMENTS_PAYMENT_CREATE", "EXPORTPIEXPENSES_CREATE", "PAYMENTPAYEES_CREATE"))])
 def create_payment(payment_in: AccountsPaymentCreate):
-    ts = int(time.time() * 1000) % 100000
-    pfx_map = {
-        "EXPORT_EXPENSE": "EXP-PAY",
-        "IMPORT_EXPENSE": "IMP-PAY",
-        "INVOICE_RECEIVABLE": "REC-PAY",
-        "ADVANCE_PI": "ADV-PI",
-        "PURCHASE_PAYABLE": "PUR-PAY",
-        "ADVANCE_PO": "ADV-PO",
-        "TRUCKING_PAYMENT": "TRK-PAY",
-        "CONTAINER_PAYMENT": "CNT-PAY"
-    }
-    pfx = pfx_map.get(payment_in.type, "PAY")
-    payment_no = f"{pfx}-2026-{ts:05d}"
-    item_id = f"PAY-{ts}"
+    from .studio import get_next_document_number
+    suffix = uuid.uuid4().hex[:8].upper()
+    payment_no = get_next_document_number("PAY")
+    item_id = f"PAY-{suffix}"
 
     data = payment_in.model_dump()
     data.update({
@@ -64,7 +54,7 @@ def create_payment(payment_in: AccountsPaymentCreate):
     created = payments_repo.create(data)
     return ApiResponse(data=AccountsPaymentItem(**created), message="Payment record created successfully")
 
-@router.patch("/payments/{payment_id}/status", response_model=ApiResponse[AccountsPaymentItem], dependencies=[Depends(require_permissions("EXPENSES_ACCOUNT_APPROVE", "EXPENSES_ADMIN_APPROVE", "EXPORTPOADVANCEPAYMENTS_ACCOUNT_APPROVE", "EXPORTPITRUCKINGPAYMENTS_ACCOUNT_APPROVE", "EXPORTCONTAINERPAYMENTS_ACCOUNT_APPROVE", "EXPORTPIEXPENSES_CONFIRM_ACCESS", "ACCOUNTS_EXPORT_ALL_PAYMENT_ACCESS"))])
+@router.patch("/payments/{payment_id}/status", response_model=ApiResponse[AccountsPaymentItem], dependencies=[Depends(require_permissions("EXPENSES_ACCOUNT_APPROVE", "EXPENSES_ADMIN_APPROVE", "EXPORTPOADVANCEPAYMENTS_ACCOUNT_APPROVE", "EXPORTPITRUCKINGPAYMENTS_ACCOUNT_APPROVE", "EXPORTCONTAINERPAYMENTS_ACCOUNT_APPROVE", "EXPORTPIEXPENSES_CONFIRM_ACCESS"))])
 def update_payment_status(payment_id: str, status: str = Query(...)):
     existing = payments_repo.get_by_id(payment_id)
     if not existing:

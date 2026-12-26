@@ -1,423 +1,501 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Sparkles,
   X,
   Send,
-  ShieldCheck,
-  Cpu,
-  Layers,
+  Copy,
+  Check,
+  RotateCcw,
+  ArrowUpRight,
   Database,
-  CheckCircle2,
-  AlertCircle,
-  Ship,
   TrendingUp,
-  Warehouse,
-  ShoppingCart,
-  ChevronRight,
-  ExternalLink,
-  Lock,
-  ArrowRight
+  AlertTriangle,
+  Inbox,
+  Search,
+  CheckCircle2,
+  ShieldCheck,
 } from 'lucide-react';
+import api from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { useCurrency } from '../../context/CurrencyContext';
 
-const SAMPLE_GROUNDED_RESPONSES = {
-  shipments: {
-    title: 'Active Shipments & Transit Logistics',
-    sources: ['GET /api/v1/trade/shipments', 'GET /api/v1/trade/containers'],
-    node: 'Trade Specialist Node (Node 2A)',
-    summary: 'There are currently 2 active sea-freight consignments tracked across MSC and Maersk Line.',
-    items: [
-      { id: 'SH-901', label: 'SLX-SH-2026-09-001', detail: 'MSC Mediterranean · Hai Phong to Jebel Ali, UAE · 8 Containers · IN_TRANSIT (ETD: Sep 10, ETA: Sep 25)' },
-      { id: 'SH-902', label: 'SLX-SH-2026-09-002', detail: 'Maersk Line · Kochi to Hamburg, Germany · 4 Containers · PENDING_CUSTOMS (ETD: Sep 14, ETA: Oct 05)' },
-    ],
-    verifiedMetrics: '12 Total Containers · 100% BL Seal Verified'
-  },
-  aging: {
-    title: 'Buyer Receivables & Overdue Risk Audit',
-    sources: ['GET /api/v1/finance/aging'],
-    node: 'Finance Specialist Node (Node 2D)',
-    summary: 'Total trade receivables stand at $14,840,000 USD. The 90+ days critical overdue bucket requires immediate follow-up.',
-    items: [
-      { id: 'REC-01', label: 'Gulf Agri-Commodities LLC', detail: '$2,450,000 Total ($850,000 90+ days overdue · Credit Hold Suggested)' },
-      { id: 'REC-02', label: 'Hamburg Foodstuffs Import GmbH', detail: '$1,920,000 Total ($420,000 60 days overdue · Commercial notice dispatched)' },
-      { id: 'REC-03', label: 'Singapore Asian Grains Pte', detail: '$3,100,000 Total (Current within 30 days · In Good Standing)' }
-    ],
-    verifiedMetrics: 'Grand Total: $14.84M USD · Credit Hold Alert Triggered'
-  },
-  inventory: {
-    title: 'Cryogenic Warehouse Stock & Reorder Points',
-    sources: ['GET /api/v1/inventory/stock'],
-    node: 'Inventory Specialist Node (Node 2C)',
-    summary: '4 central bio-hubs reporting healthy cryogenic storage; 1 lot requires moisture re-assay.',
-    items: [
-      { id: 'LOT-550', label: 'Black Pepper 550 G/L ASTA', detail: 'Hai Phong Terminal · 240.5 MT in stock (Safety buffer: 120 MT) · Optimal' },
-      { id: 'LOT-CARD', label: 'Green Cardamom 8mm+ Fancy', detail: 'Kochi Terminal · 18.2 MT in stock (Safety buffer: 25 MT · Below Reorder Point)' },
-      { id: 'LOT-DDGS', label: 'Rice DDGS 45% Protein', detail: 'Long An Processing Hub · 480 MT in stock · Inspection Cleared' }
-    ],
-    verifiedMetrics: 'Overall Stock Valuation: $8.45M USD · Zero Cold-Chain Breaches'
-  }
-};
+const QUICK_PROMPTS = [
+  { id: 'brief', label: 'Executive Brief', prompt: 'Give me a live executive brief of revenue, spend, and orders.', icon: TrendingUp },
+  { id: 'aging', label: 'Overdue AR', prompt: 'Check buyer receivables and overdue aging risk.', icon: AlertTriangle },
+  { id: 'inbox', label: 'Pending Approvals', prompt: 'What approvals or customs items need attention right now?', icon: Inbox },
+  { id: 'setup', label: 'Setup Status', prompt: 'Is our ERP fully configured and ready?', icon: CheckCircle2 },
+];
 
-export default function AiCopilotDrawer({ isOpen, onClose }) {
+export default function AiCopilotDrawer({ isOpen, onClose, onNavigate, onOpenInbox }) {
   const { user } = useAuth();
-  const [selectedTopic, setSelectedTopic] = useState('shipments');
-  const [inputMessage, setInputMessage] = useState('');
-  const [activeTab, setActiveTab] = useState('chat'); // 'chat' | 'architecture'
-  const [messages, setMessages] = useState([
-    {
-      sender: 'copilot',
-      text: `Hello ${user?.name || 'Executive Admin'}. I am your SOILEX AI Copilot placeholder. I am designed on a multi-node architecture to query live ERP APIs with zero hallucination. Select a suggested topic below or type a query to test grounded synthesis.`,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      groundedData: SAMPLE_GROUNDED_RESPONSES.shipments
-    }
-  ]);
+  const { branding } = useBusinessConfig();
+  const { displayCurrency, formatInDisplay } = useCurrency();
+  const companyLabel = branding?.company_short_name || branding?.company_name || 'ERP';
+
+  const [input, setInput] = useState('');
+  const [thinking, setThinking] = useState(false);
+  const [copiedId, setCopiedId] = useState(null);
+  const endRef = useRef(null);
+
+  const welcomeMessage = () => ({
+    id: 'welcome',
+    role: 'assistant',
+    time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    title: `${companyLabel} Live AI Copilot`,
+    text: `Hi ${user?.name || 'there'} — every answer I give is pulled directly from live DuckDB APIs with zero hardcoded figures. Ask about revenue, overdue AR, pending approvals, setup readiness, or type any buyer/order/SKU name to search.`,
+    sources: [],
+    metrics: [],
+    items: [],
+    cta: null,
+  });
+
+  const [messages, setMessages] = useState(() => [welcomeMessage()]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen, onClose]);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [messages, thinking]);
 
   if (!isOpen) return null;
 
-  const currentTopicData = SAMPLE_GROUNDED_RESPONSES[selectedTopic] || SAMPLE_GROUNDED_RESPONSES.shipments;
-
-  const handleSelectSample = (topicKey) => {
-    setSelectedTopic(topicKey);
-    const data = SAMPLE_GROUNDED_RESPONSES[topicKey];
-    setMessages(prev => [
-      ...prev,
-      {
-        sender: 'user',
-        text: topicKey === 'shipments' 
-          ? 'Summarize active export shipments and container logistics' 
-          : topicKey === 'aging' 
-          ? 'Audit overdue receivables and identify buyer credit hold risks' 
-          : 'Check warehouse stock levels and reorder safety buffers',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      },
-      {
-        sender: 'copilot',
-        text: data.summary,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        groundedData: data
-      }
-    ]);
+  const copyMsg = async (m) => {
+    const body = [m.title, m.text, ...(m.items || []).map((i) => `• ${i.label}: ${i.detail}`)].filter(Boolean).join('\n');
+    try {
+      await navigator.clipboard.writeText(body);
+      setCopiedId(m.id);
+      setTimeout(() => setCopiedId(null), 1300);
+    } catch {
+      // ignore
+    }
   };
 
-  const handleSend = (e) => {
-    e.preventDefault();
-    if (!inputMessage.trim()) return;
+  const runLiveIntent = async (queryText) => {
+    const q = queryText.trim().toLowerCase();
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-    const userText = inputMessage;
-    setInputMessage('');
+    if (q.includes('brief') || q.includes('revenue') || q.includes('sales') || q.includes('spend') || q.includes('summary') || q.includes('profit') || q.includes('kpi')) {
+      const [sumRes, insRes] = await Promise.allSettled([
+        api.getDashboardSummary(),
+        api.getDashboardBusinessInsights(),
+      ]);
+      const sum = sumRes.status === 'fulfilled' ? sumRes.value : null;
+      const ins = insRes.status === 'fulfilled' ? insRes.value : null;
+      const baseCurr = sum?.currency || ins?.currency || 'USD';
+      const billed = Number(sum?.salesInvoice?.totalBase || 0);
+      const out = Number(sum?.salesInvoice?.outstandingBase || 0);
+      const spend = Number(ins?.totals?.spend || 0);
+      const netSpread = Number(ins?.totals?.net_margin || billed - spend);
+      const topBuyer = ins?.top_buyers?.[0];
+      const topSupplier = ins?.top_suppliers?.[0];
+      return {
+        id: `ai-${Date.now()}`,
+        role: 'assistant',
+        time: nowTime,
+        title: `Live Executive Brief (${displayCurrency})`,
+        text: `Here is your live snapshot across ${sum?.salesOrders?.total ?? 0} sales orders and ${sum?.purchaseOrders?.total ?? 0} purchase orders.`,
+        sources: ['GET /dashboard/executive-summary', 'GET /dashboard/business-insights'],
+        metrics: [
+          { label: 'Invoiced Revenue', value: formatInDisplay(billed, baseCurr) },
+          { label: 'Outstanding AR', value: formatInDisplay(out, baseCurr) },
+          { label: 'PO Commitments', value: formatInDisplay(spend, ins?.currency || baseCurr) },
+          { label: 'Net Spread', value: formatInDisplay(netSpread, ins?.currency || baseCurr) },
+        ],
+        items: [
+          topBuyer ? { label: 'Top Buyer', detail: `${topBuyer.name} (${topBuyer.share_pct}% share · ${formatInDisplay(topBuyer.billed, ins?.currency || baseCurr)})` } : null,
+          topSupplier ? { label: 'Top Supplier', detail: `${topSupplier.name} (${topSupplier.share_pct}% share · ${formatInDisplay(topSupplier.spend, ins?.currency || baseCurr)})` } : null,
+        ].filter(Boolean),
+        cta: { label: 'Open Executive Dashboard', action: () => { onNavigate?.('main'); onClose(); } },
+      };
+    }
 
-    // Simulate multi-node supervisor routing and grounded synthesis
-    setMessages(prev => [
-      ...prev,
-      {
-        sender: 'user',
-        text: userText,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-      },
-      {
-        sender: 'copilot',
-        text: `[Supervisor Node]: Routed intent to Domain Specialist. In Phase 2, this will trigger live loopback calls to FastAPI endpoints with anti-hallucination verification against the DuckDB store.`,
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        groundedData: {
-          title: `Query Analysis: "${userText}"`,
-          sources: ['POST /api/v1/copilot/intent-check', 'GET /api/v1/trade/summary'],
-          node: 'Supervisor & Guardrail Engine',
-          summary: `Your request will be validated against role: ${user?.role || 'ADMIN'}. Grounding ensures zero hallucinated metrics.`,
-          items: [
-            { id: 'STEP-1', label: 'RBAC Authorization Check', detail: `Authorized for role: ${user?.role || 'ADMIN'} (${user?.department || 'Executive'})` },
-            { id: 'STEP-2', label: 'Deterministic Tool Execution', detail: 'Direct Pydantic schema validation over OpenAPI routes' },
-            { id: 'STEP-3', label: 'Zero-Hallucination Guardrail', detail: 'Strict citation of database record IDs and entity timestamps' }
-          ],
-          verifiedMetrics: 'Multi-Node Graph Placeholder Active'
-        }
-      }
-    ]);
+    if (q.includes('aging') || q.includes('overdue') || q.includes('receivable') || q.includes('due') || q.includes('ar')) {
+      const ag = await api.getBuyerAgingReport();
+      const baseCurr = ag?.currency || 'USD';
+      const s = ag?.summary || {};
+      const rows = Array.isArray(ag?.breakdown) ? ag.breakdown : [];
+      return {
+        id: `ai-${Date.now()}`,
+        role: 'assistant',
+        time: nowTime,
+        title: `Live Receivables & AR Aging (${displayCurrency})`,
+        text: rows.length
+          ? `${rows.length} customer account(s) currently carry an open balance of ${formatInDisplay(s.grandTotal || 0, baseCurr)}.`
+          : 'All commercial invoices are settled — zero open receivables right now.',
+        sources: ['GET /finance/buyer-aging'],
+        metrics: [
+          { label: '0–30 Days', value: formatInDisplay(s.totalCurrent || 0, baseCurr) },
+          { label: '31–60 Days', value: formatInDisplay(s.total30Days || 0, baseCurr) },
+          { label: '61–90+ Days', value: formatInDisplay((s.total60Days || 0) + (s.total90Plus || 0), baseCurr) },
+          { label: 'Total Open', value: formatInDisplay(s.grandTotal || 0, baseCurr) },
+        ],
+        items: rows.slice(0, 5).map((r) => ({
+          label: r.customer,
+          detail: `${formatInDisplay(r.total || 0, r.currency || baseCurr)} open`,
+        })),
+        cta: { label: 'Open Buyer Aging Report', action: () => { onNavigate?.('finance', 'buyer_aging'); onClose(); } },
+      };
+    }
+
+    if (q.includes('approval') || q.includes('pending') || q.includes('attention') || q.includes('inbox') || q.includes('customs') || q.includes('leave')) {
+      const inb = await api.getApprovalInbox();
+      const items = Array.isArray(inb?.items) ? inb.items : [];
+      const c = inb?.counts || {};
+      return {
+        id: `ai-${Date.now()}`,
+        role: 'assistant',
+        time: nowTime,
+        title: 'Live Approval & Alerts Queue',
+        text: items.length
+          ? `There are ${items.length} live item(s) waiting for your review.`
+          : 'Your approval inbox is completely clear — zero pending SOs, POs, leaves, or customs items.',
+        sources: ['GET /workspace-ux/approval-inbox'],
+        metrics: [
+          { label: 'SO Pending', value: String(c.sales_order || 0) },
+          { label: 'PO Pending', value: String(c.purchase_order || 0) },
+          { label: 'Leave Requests', value: String(c.leave_request || 0) },
+          { label: 'Customs Queue', value: String(c.container || 0) },
+        ],
+        items: items.slice(0, 5).map((it) => ({
+          label: it.title,
+          detail: `${it.subtitle} · ${it.status}`,
+        })),
+        cta: onOpenInbox
+          ? { label: 'Open Approval Inbox', action: () => { onClose(); onOpenInbox(); } }
+          : null,
+      };
+    }
+
+    if (q.includes('setup') || q.includes('ready') || q.includes('onboard') || q.includes('config')) {
+      const st = await api.getOnboardingStatus();
+      const steps = Array.isArray(st?.steps) ? st.steps : [];
+      return {
+        id: `ai-${Date.now()}`,
+        role: 'assistant',
+        time: nowTime,
+        title: 'ERP Setup Readiness Audit',
+        text: `${st?.completed ?? 0} of ${st?.total ?? 0} setup milestones are live (${st?.percent ?? 0}%).`,
+        sources: ['GET /workspace-ux/onboarding-status'],
+        metrics: [],
+        items: steps.map((s) => ({
+          label: `${s.done ? '✓' : '○'} ${s.label}`,
+          detail: s.detail || (s.done ? 'Configured' : 'Pending setup'),
+        })),
+        cta: { label: 'Open Settings Studio', action: () => { onNavigate?.('settings_studio'); onClose(); } },
+      };
+    }
+
+    // Fallback: real live global search across DuckDB records!
+    const hits = await api.globalSearch(queryText.trim());
+    return {
+      id: `ai-${Date.now()}`,
+      role: 'assistant',
+      time: nowTime,
+      title: `Live Search: "${queryText.trim()}"`,
+      text: hits.length
+        ? `Found ${hits.length} matching live record(s) across the ERP database.`
+        : `No live DuckDB records matched "${queryText.trim()}". Try "Executive Brief", "Overdue AR", "Pending Approvals", or a partner/order name.`,
+      sources: ['GET /search'],
+      metrics: [],
+      items: hits.slice(0, 6).map((h) => ({
+        label: h.title || h.code || h.name || h.id,
+        detail: `${h.type || h.module || 'Record'}${h.subtitle ? ` · ${h.subtitle}` : ''}`,
+      })),
+      cta: hits.length ? { label: 'Open Dashboard', action: () => { onNavigate?.('main'); onClose(); } } : null,
+    };
+  };
+
+  const submitQuery = async (text) => {
+    const clean = String(text || '').trim();
+    if (!clean || thinking) return;
+    setInput('');
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: 'user', text: clean, time: nowTime }]);
+    setThinking(true);
+    try {
+      const reply = await runLiveIntent(clean);
+      setMessages((prev) => [...prev, reply]);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `err-${Date.now()}`,
+          role: 'assistant',
+          time: nowTime,
+          title: 'Could not reach live ERP API',
+          text: 'Make sure the backend server is running and your role has permission for that query.',
+          sources: [],
+          metrics: [],
+          items: [],
+          cta: null,
+        },
+      ]);
+    } finally {
+      setThinking(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex justify-end bg-slate-900/40 backdrop-blur-xs transition-opacity animate-fade-in">
-      {/* Slide-over panel */}
-      <div className="w-full max-w-lg bg-white h-full shadow-2xl flex flex-col border-l border-slate-200">
-        
-        {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 bg-gradient-to-r from-[#0F172A] to-[#1E3A8A] text-white flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-blue-600/40 border border-blue-400/30 flex items-center justify-center text-amber-400 shadow-inner">
-              <Sparkles className="w-5 h-5 animate-pulse" />
+    <div
+      className="fixed inset-0 z-[150] bg-slate-950/45 backdrop-blur-[5px] flex justify-end no-print erp-backdrop-in"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${companyLabel} AI Copilot`}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          backgroundColor: 'color-mix(in srgb, var(--erp-surface) 97%, transparent)',
+          borderColor: 'color-mix(in srgb, var(--erp-primary) 30%, var(--erp-border))',
+          boxShadow: '-24px 0 64px rgba(2, 6, 23, 0.34)',
+        }}
+        className="erp-drawer-panel w-full max-w-[460px] h-full border-l backdrop-blur-2xl flex flex-col overflow-hidden"
+      >
+        {/* Sleek AI Header */}
+        <div
+          style={{
+            background: 'linear-gradient(135deg, #0f172a 0%, color-mix(in srgb, var(--erp-primary) 82%, #0f172a) 100%)',
+          }}
+          className="px-5 py-4 text-white flex items-center justify-between gap-3 shrink-0"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-white/15 border border-white/25 flex items-center justify-center shrink-0 erp-ai-glow">
+              <Sparkles className="w-4 h-4 text-amber-300" />
             </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <h2 className="font-bold text-sm tracking-wide text-white uppercase">SOILEX AI Copilot</h2>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/30">
-                  STAGING PREVIEW
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-display font-bold truncate">{companyLabel} Copilot</h2>
+                <span className="px-1.5 py-0.5 rounded-full text-[9.5px] font-bold bg-emerald-400/20 text-emerald-200 border border-emerald-300/30">
+                  LIVE DATA
                 </span>
               </div>
-              <p className="text-[11px] text-blue-200 font-medium mt-0.5">
-                Multi-Node Architecture · Zero-Hallucination Guardrail
+              <p className="text-[11px] text-white/75 truncate flex items-center gap-1 mt-0.5">
+                <ShieldCheck className="w-3 h-3 shrink-0" />
+                Grounded in DuckDB · {user?.role || 'USER'} scope
               </p>
             </div>
           </div>
 
-          <div className="flex items-center space-x-2">
+          <div className="flex items-center gap-1 shrink-0">
             <button
-              onClick={onClose}
-              className="p-1.5 text-slate-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors"
-              title="Close Copilot"
+              type="button"
+              onClick={() => setMessages([welcomeMessage()])}
+              title="Reset conversation"
+              aria-label="Reset conversation"
+              className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
             >
-              <X className="w-5 h-5" />
+              <RotateCcw className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Close AI Copilot"
+              className="p-1.5 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
-        {/* Sub-Nav Switcher: Chat vs Architecture */}
-        <div className="flex items-center border-b border-slate-200 bg-slate-50 px-4 py-2 text-xs font-semibold">
-          <button
-            onClick={() => setActiveTab('chat')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all ${
-              activeTab === 'chat'
-                ? 'bg-white text-[#1E40AF] shadow-xs border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Interactive Chat & Tests</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('architecture')}
-            className={`flex items-center space-x-1.5 px-3 py-1.5 rounded-lg transition-all ${
-              activeTab === 'architecture'
-                ? 'bg-white text-[#1E40AF] shadow-xs border border-slate-200'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5" />
-            <span>Multi-Node Blueprint</span>
-          </button>
+        {/* 1-Click Live Prompt Chips */}
+        <div
+          style={{ borderColor: 'var(--erp-border)', backgroundColor: 'var(--erp-surface-muted)' }}
+          className="px-4 py-2.5 border-b flex items-center gap-1.5 overflow-x-auto shrink-0"
+        >
+          {QUICK_PROMPTS.map((qp) => {
+            const Icon = qp.icon;
+            return (
+              <button
+                key={qp.id}
+                type="button"
+                disabled={thinking}
+                onClick={() => submitQuery(qp.prompt)}
+                style={{
+                  backgroundColor: 'var(--erp-surface)',
+                  borderColor: 'var(--erp-border)',
+                  color: 'var(--erp-text)',
+                }}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-semibold hover:border-[var(--erp-primary)] transition-colors whitespace-nowrap shrink-0 disabled:opacity-50"
+              >
+                <Icon className="w-3 h-3" style={{ color: 'var(--erp-primary)' }} />
+                <span>{qp.label}</span>
+              </button>
+            );
+          })}
         </div>
 
-        {/* Content Area */}
-        {activeTab === 'chat' ? (
-          <div className="flex-1 flex flex-col overflow-hidden">
-            
-            {/* Context Badge */}
-            <div className="px-4 py-2 bg-blue-50/70 border-b border-blue-100 flex items-center justify-between text-[11px]">
-              <div className="flex items-center space-x-2 text-blue-900 font-semibold">
-                <Lock className="w-3.5 h-3.5 text-blue-700" />
-                <span>RBAC Context:</span>
-                <span className="font-bold text-[#1E40AF] uppercase">{user?.role || 'ADMIN'}</span>
-                <span className="text-slate-400">·</span>
-                <span className="text-slate-600">{user?.department || 'Executive Desk'}</span>
-              </div>
-              <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-md border border-emerald-200">
-                Grounding Active
+        {/* Conversation Feed */}
+        <div className="flex-1 overflow-y-auto p-4 space-y-3.5">
+          {messages.map((m) => (
+            <div key={m.id} className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}>
+              {m.role === 'user' ? (
+                <div
+                  style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}
+                  className="max-w-[85%] rounded-2xl rounded-br-sm px-3.5 py-2.5 text-xs leading-relaxed shadow-sm"
+                >
+                  {m.text}
+                </div>
+              ) : (
+                <div
+                  style={{
+                    backgroundColor: 'var(--erp-surface-muted)',
+                    borderColor: 'var(--erp-border)',
+                  }}
+                  className="w-full rounded-2xl rounded-bl-sm border p-3.5 space-y-2.5"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--erp-primary)' }} />
+                      <span className="text-xs font-bold truncate" style={{ color: 'var(--erp-text)' }}>
+                        {m.title}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => copyMsg(m)}
+                      title="Copy response"
+                      aria-label="Copy response"
+                      style={{ color: 'var(--erp-text-muted)' }}
+                      className="p-1 rounded hover:bg-[var(--erp-surface)] shrink-0"
+                    >
+                      {copiedId === m.id ? <Check className="w-3 h-3 text-emerald-500" /> : <Copy className="w-3 h-3" />}
+                    </button>
+                  </div>
+
+                  <p className="text-xs leading-relaxed" style={{ color: 'var(--erp-text)' }}>
+                    {m.text}
+                  </p>
+
+                  {Array.isArray(m.metrics) && m.metrics.length > 0 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      {m.metrics.map((mt) => (
+                        <div
+                          key={mt.label}
+                          style={{ backgroundColor: 'var(--erp-surface)', borderColor: 'var(--erp-border)' }}
+                          className="rounded-[9px] border px-2.5 py-2"
+                        >
+                          <div className="text-[10px] font-semibold uppercase tracking-wider" style={{ color: 'var(--erp-text-muted)' }}>
+                            {mt.label}
+                          </div>
+                          <div className="text-[13px] font-extrabold tabular-nums mt-0.5" style={{ color: 'var(--erp-text)' }}>
+                            {mt.value}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {Array.isArray(m.items) && m.items.length > 0 && (
+                    <div className="space-y-1.5">
+                      {m.items.map((it, idx) => (
+                        <div
+                          key={`${it.label}-${idx}`}
+                          style={{ backgroundColor: 'var(--erp-surface)', borderColor: 'var(--erp-border)' }}
+                          className="rounded-[8px] border px-2.5 py-2 text-[11px]"
+                        >
+                          <div className="font-bold" style={{ color: 'var(--erp-text)' }}>{it.label}</div>
+                          <div className="mt-0.5" style={{ color: 'var(--erp-text-muted)' }}>{it.detail}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {Array.isArray(m.sources) && m.sources.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1 pt-1">
+                      <Database className="w-3 h-3 shrink-0" style={{ color: 'var(--erp-text-muted)' }} />
+                      {m.sources.map((src) => (
+                        <span
+                          key={src}
+                          style={{ backgroundColor: 'var(--erp-neutral-soft)', color: 'var(--erp-text-muted)' }}
+                          className="px-1.5 py-0.5 rounded font-mono text-[9.5px]"
+                        >
+                          {src}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {m.cta && (
+                    <button
+                      type="button"
+                      onClick={m.cta.action}
+                      style={{ backgroundColor: 'var(--erp-primary-soft)', color: 'var(--erp-primary-text)' }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-[7px] text-[11px] font-bold hover:opacity-85 transition-opacity"
+                    >
+                      <span>{m.cta.label}</span>
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              )}
+              <span className="text-[9.5px] mt-1 px-1 tabular-nums" style={{ color: 'var(--erp-text-muted)' }}>
+                {m.time}
               </span>
             </div>
+          ))}
 
-            {/* Messages Scroll Area */}
-            <div className="flex-1 overflow-y-auto p-4 space-y-4">
-              {messages.map((m, idx) => (
-                <div
-                  key={idx}
-                  className={`flex flex-col ${m.sender === 'user' ? 'items-end' : 'items-start'}`}
-                >
-                  <div
-                    className={`max-w-[90%] rounded-xl px-4 py-3 text-xs leading-relaxed ${
-                      m.sender === 'user'
-                        ? 'bg-[#1E40AF] text-white shadow-xs'
-                        : 'bg-slate-100 text-slate-800 border border-slate-200 shadow-xs'
-                    }`}
-                  >
-                    <p className="font-medium whitespace-pre-line">{m.text}</p>
-
-                    {/* Grounded Artifact Card */}
-                    {m.groundedData && (
-                      <div className="mt-3 pt-3 border-t border-slate-200 bg-white p-3 rounded-lg text-slate-900 shadow-2xs space-y-2">
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-bold text-[#1E40AF] uppercase tracking-wide flex items-center gap-1">
-                            <Database className="w-3 h-3 text-[#1E40AF]" />
-                            {m.groundedData.node}
-                          </span>
-                          <span className="text-[9px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 flex items-center gap-1">
-                            <CheckCircle2 className="w-2.5 h-2.5" />
-                            Grounded
-                          </span>
-                        </div>
-
-                        <h4 className="text-xs font-bold text-slate-900">{m.groundedData.title}</h4>
-
-                        {/* Items list */}
-                        <div className="space-y-1.5 pt-1">
-                          {m.groundedData.items.map((item) => (
-                            <div key={item.id} className="text-[11px] bg-slate-50 p-2 rounded border border-slate-200/80">
-                              <span className="font-bold text-[#1E40AF]">{item.label}</span>: {item.detail}
-                            </div>
-                          ))}
-                        </div>
-
-                        {/* Sources & Citations */}
-                        <div className="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-1 text-[10px] text-slate-500 font-mono">
-                          <span>API Sources: {m.groundedData.sources.join(', ')}</span>
-                          <span className="font-semibold text-slate-700">{m.groundedData.verifiedMetrics}</span>
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                  <span className="text-[10px] text-slate-400 mt-1 px-1">
-                    {m.timestamp}
-                  </span>
-                </div>
-              ))}
+          {thinking && (
+            <div
+              style={{ borderColor: 'var(--erp-border)', backgroundColor: 'var(--erp-surface-muted)' }}
+              className="rounded-2xl border p-3.5 space-y-2"
+            >
+              <div className="flex items-center gap-2 text-xs font-semibold" style={{ color: 'var(--erp-primary-text)' }}>
+                <Sparkles className="w-3.5 h-3.5 animate-pulse" />
+                <span>Querying live DuckDB APIs…</span>
+              </div>
+              <div className="h-2.5 w-3/4 rounded-full erp-ai-shimmer" />
+              <div className="h-2.5 w-1/2 rounded-full erp-ai-shimmer" />
             </div>
-
-            {/* Quick Action Chips */}
-            <div className="px-4 py-2 border-t border-slate-200 bg-slate-50/60">
-              <p className="text-[10px] font-bold uppercase text-slate-500 tracking-wider mb-1.5">
-                Test Grounded Query Presets:
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  onClick={() => handleSelectSample('shipments')}
-                  className="text-[11px] bg-white hover:bg-blue-50 hover:text-[#1E40AF] border border-slate-200 rounded-lg px-2.5 py-1 text-slate-700 font-medium transition-colors flex items-center gap-1 shadow-2xs"
-                >
-                  <Ship className="w-3 h-3 text-blue-600" />
-                  Active Shipments & BLs
-                </button>
-                <button
-                  onClick={() => handleSelectSample('aging')}
-                  className="text-[11px] bg-white hover:bg-amber-50 hover:text-amber-800 border border-slate-200 rounded-lg px-2.5 py-1 text-slate-700 font-medium transition-colors flex items-center gap-1 shadow-2xs"
-                >
-                  <TrendingUp className="w-3 h-3 text-amber-600" />
-                  Overdue Receivables & Aging
-                </button>
-                <button
-                  onClick={() => handleSelectSample('inventory')}
-                  className="text-[11px] bg-white hover:bg-emerald-50 hover:text-emerald-800 border border-slate-200 rounded-lg px-2.5 py-1 text-slate-700 font-medium transition-colors flex items-center gap-1 shadow-2xs"
-                >
-                  <Warehouse className="w-3 h-3 text-emerald-600" />
-                  Stock & Safety Buffers
-                </button>
-              </div>
-            </div>
-
-            {/* Input Form */}
-            <form onSubmit={handleSend} className="p-3 border-t border-slate-200 bg-white flex items-center gap-2">
-              <input
-                type="text"
-                placeholder="Ask about shipments, receivables, stock, or POs..."
-                value={inputMessage}
-                onChange={(e) => setInputMessage(e.target.value)}
-                className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:border-[#1E40AF] focus:ring-1 focus:ring-[#1E40AF]"
-              />
-              <button
-                type="submit"
-                className="p-2 bg-[#1E40AF] hover:bg-blue-800 text-white rounded-xl shadow-xs transition-colors shrink-0"
-                title="Send query"
-              >
-                <Send className="w-4 h-4" />
-              </button>
-            </form>
-          </div>
-        ) : (
-          /* Multi-Node Architecture Blueprint View */
-          <div className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
-            <div className="p-4 bg-blue-50 border border-blue-200 rounded-xl">
-              <div className="flex items-center space-x-2 text-[#1E40AF] font-bold text-sm">
-                <Cpu className="w-4 h-4" />
-                <h3>Zero-Hallucination Multi-Node Design</h3>
-              </div>
-              <p className="text-slate-600 mt-1 leading-relaxed">
-                Rather than using a single monolithic prompt, user inquiries flow through a deterministic graph of specialized nodes. Every statement must cite a validated ERP database record ID.
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              <h4 className="font-bold text-slate-900 uppercase text-[11px] tracking-wider">
-                Graph Node Hierarchy:
-              </h4>
-
-              <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span className="flex items-center gap-1.5 text-blue-700">
-                    <ShieldCheck className="w-4 h-4" />
-                    Node 1: Supervisor & RBAC Router
-                  </span>
-                  <span className="text-[10px] bg-slate-100 px-2 py-0.5 rounded font-mono">Pydantic Gated</span>
-                </div>
-                <p className="text-slate-500 text-[11px] mt-1">
-                  Validates JWT permissions. Prevents unauthorized roles (e.g. general staff) from querying sensitive executive margins or payroll.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span className="flex items-center gap-1.5 text-amber-700">
-                    <Layers className="w-4 h-4" />
-                    Node 2: Domain Specialist Nodes
-                  </span>
-                  <span className="text-[10px] bg-amber-50 text-amber-800 px-2 py-0.5 rounded font-mono">6 Domain Agents</span>
-                </div>
-                <p className="text-slate-500 text-[11px] mt-1">
-                  Specialists for <strong>Trade</strong>, <strong>Procurement</strong>, <strong>Warehouse</strong>, <strong>Finance</strong>, <strong>HR</strong>, and <strong>Quality</strong> with dedicated vocabulary and OpenAPI tool definitions.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span className="flex items-center gap-1.5 text-emerald-700">
-                    <Database className="w-4 h-4" />
-                    Node 3: Deterministic Tool Calling
-                  </span>
-                  <span className="text-[10px] bg-emerald-50 text-emerald-800 px-2 py-0.5 rounded font-mono">FastAPI Loopback</span>
-                </div>
-                <p className="text-slate-500 text-[11px] mt-1">
-                  Calls direct `/api/v1/*` endpoints. Returns pure JSON state directly from the DuckDB database.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span className="flex items-center gap-1.5 text-rose-700">
-                    <CheckCircle2 className="w-4 h-4" />
-                    Node 4: Anti-Hallucination Guardrail
-                  </span>
-                  <span className="text-[10px] bg-rose-50 text-rose-800 px-2 py-0.5 rounded font-mono">Zero Speculation</span>
-                </div>
-                <p className="text-slate-500 text-[11px] mt-1">
-                  Compares LLM text against the raw API payload. If a number or date is not directly in the returned database rows, it is stripped or marked unverified.
-                </p>
-              </div>
-
-              <div className="p-3 bg-white border border-slate-200 rounded-xl shadow-2xs">
-                <div className="flex items-center justify-between font-bold text-slate-800">
-                  <span className="flex items-center gap-1.5 text-purple-700">
-                    <ExternalLink className="w-4 h-4" />
-                    Node 5: Human-in-the-Loop (HITL) Action
-                  </span>
-                  <span className="text-[10px] bg-purple-50 text-purple-800 px-2 py-0.5 rounded font-mono">Two-Phase Commit</span>
-                </div>
-                <p className="text-slate-500 text-[11px] mt-1">
-                  Any write mutation (e.g., creating POs, updating shipment status) requires the Admin to click "Confirm Action" before mutating database state.
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 bg-slate-50 rounded-xl border border-slate-200">
-              <h5 className="font-bold text-slate-800 mb-1">Architecture Roadmap Document Saved:</h5>
-              <p className="text-[11px] text-slate-600">
-                A full architectural specification artifact has been preserved in your workspace with complete sequence diagrams, RBAC permissions matrix, and FastAPI integration steps.
-              </p>
-            </div>
-          </div>
-        )}
-
-        {/* Footer */}
-        <div className="p-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between text-[11px] text-slate-500">
-          <span className="flex items-center gap-1">
-            <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-            ERP Engine v1.0 Connected
-          </span>
-          <span className="font-mono text-[10px]">DuckDB + FastAPI Grounding</span>
+          )}
+          <div ref={endRef} />
         </div>
+
+        {/* Composer */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            submitQuery(input);
+          }}
+          style={{ borderColor: 'var(--erp-border)', backgroundColor: 'var(--erp-surface)' }}
+          className="p-3.5 border-t shrink-0"
+        >
+          <div
+            style={{ backgroundColor: 'var(--erp-surface-muted)', borderColor: 'var(--erp-border)' }}
+            className="flex items-center gap-2 rounded-[12px] border px-3 py-2 focus-within:border-[var(--erp-primary)] transition-colors"
+          >
+            <Search className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--erp-text-muted)' }} />
+            <input
+              type="text"
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask about revenue, AR aging, approvals, or search…"
+              style={{ color: 'var(--erp-text)' }}
+              className="flex-1 bg-transparent text-xs focus:outline-none placeholder:opacity-65"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || thinking}
+              aria-label="Send query"
+              style={{ backgroundColor: 'var(--erp-primary)', color: '#ffffff' }}
+              className="p-1.5 rounded-[8px] disabled:opacity-40 hover:opacity-90 transition-opacity shrink-0"
+            >
+              <Send className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <div className="flex items-center justify-between mt-1.5 px-1 text-[10px]" style={{ color: 'var(--erp-text-muted)' }}>
+            <span>Press Enter to ask · Esc to close</span>
+            <span>Shortcut: ⌘J</span>
+          </div>
+        </form>
       </div>
     </div>
   );

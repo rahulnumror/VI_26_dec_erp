@@ -11,6 +11,8 @@ ROLE_ALIASES = {
     "HR_MANAGER": "HR",
     "QUALITY_MANAGER": "QC",
     "TRADE_OFFICER": "OPERATIONS",
+    "DEV": "DEVELOPER",
+    "PLATFORM_DEV": "DEVELOPER",
 }
 
 def normalize_role_input(raw_role: str) -> str:
@@ -43,6 +45,9 @@ def normalize_role_input(raw_role: str) -> str:
         "IMPORT": "IMPORT_MANAGER",
         "IMPORT_MANAGER": "IMPORT_MANAGER",
         "DRIVER": "DRIVER",
+        "DEV": "DEVELOPER",
+        "DEVELOPER": "DEVELOPER",
+        "PLATFORM_DEV": "DEVELOPER",
     }
     return mapping.get(cleaned, cleaned.replace(" ", "_"))
 
@@ -519,6 +524,33 @@ PERMISSION_MODULES: List[Dict[str, Any]] = [
             {"code": "PRODUCTS_EDIT", "label": "Edit Products", "action": "EDIT"},
         ],
     },
+    {
+        "module": "DEVELOPER_TOOLS",
+        "label": "Developer Tools & Low-Code Platform",
+        "permissions": [
+            {"code": "DEV_MODE_ACCESS", "label": "Access Dev Mode & Developer Menu", "action": "ACCESS"},
+            {"code": "LOW_CODE_EDIT", "label": "Build & Edit Low-Code Apps, Workflows & Buttons", "action": "EDIT"},
+            {"code": "DOCS_ACCESS", "label": "Access SOP & Technical Documentation Center", "action": "ACCESS"},
+        ],
+    },
+    {
+        "module": "WORKSPACE_VIEWS",
+        "label": "Modern Workspace, Insights & UX Views",
+        "permissions": [
+            {"code": "EXECUTIVE_INSIGHTS_ACCESS", "label": "Executive Brief, Attention Queue & Monthly Trends", "action": "ACCESS"},
+            {"code": "PARTNER_CONCENTRATION_ACCESS", "label": "Top Buyers & Suppliers Concentration Leaderboard", "action": "ACCESS"},
+            {"code": "QUICK_CREATE_ACCESS", "label": "Global + New Quick-Create Menu", "action": "ACCESS"},
+            {"code": "APPROVAL_INBOX_ACCESS", "label": "Unified Notification & Approval Inbox", "action": "ACCESS"},
+            {"code": "APPROVAL_INBOX_ACTION", "label": "Approve or Reject Items from Approval Inbox", "action": "APPROVE"},
+            {"code": "SIDEBAR_FAVORITES_ACCESS", "label": "Pinned Favorites & Recent Items Sidebar", "action": "ACCESS"},
+            {"code": "ROLE_WORKSPACE_ACCESS", "label": "Role-Specific Home Workspace View", "action": "ACCESS"},
+            {"code": "RECORD_DRAWER_ACCESS", "label": "Slide-Over Record Quick-View Drawer", "action": "ACCESS"},
+            {"code": "GLOBAL_DATE_FILTER_ACCESS", "label": "Dashboard Global Date-Range Filter (MTD/QTD/YTD)", "action": "ACCESS"},
+            {"code": "ACTIVITY_TIMELINE_ACCESS", "label": "Record Activity Timeline & Notes Feed", "action": "ACCESS"},
+            {"code": "ACTIVITY_TIMELINE_CREATE", "label": "Post Internal Notes & @Mentions on Records", "action": "CREATE"},
+            {"code": "ONBOARDING_CHECKLIST_ACCESS", "label": "First-Run Setup Checklist & Contextual Hints", "action": "ACCESS"},
+        ],
+    },
 ]
 
 ALL_PERMISSION_CODES: List[str] = [
@@ -643,6 +675,7 @@ MODULE_NAME_DEPARTMENT_MAP: Dict[str, str] = {
     "ACCOUNTS": "Finance & Accounts",
     "HR MANAGEMENT": "Human Resources",
     "TASK MANAGEMENT": "Workspace",
+    "WORKSPACE UX": "Workspace & UX",
     "MASTERS": "Administration & Masters",
 }
 
@@ -669,6 +702,7 @@ def _infer_canonical_module(catalog_module: str, code: str) -> str:
         "TRANSACTIONS, LEDGERS & CFO FINANCE": "ACCOUNTS",
         "HR MANAGEMENT & PAYROLL": "HR MANAGEMENT",
         "TASK MANAGEMENT & WORKSPACE": "TASK MANAGEMENT",
+        "WORKSPACE_VIEWS": "WORKSPACE UX",
         "MASTERS, ASSETS & ENTITIES": "MASTERS",
     }
     return mapping.get(catalog_module, "MASTERS")
@@ -1092,6 +1126,135 @@ DEFAULT_ROLES: List[Dict[str, Any]] = [
             "PRODUCTS_ACCESS", "PORTMASTERS_ACCESS", "VENDORS_ACCESS", "TRANSPORTERS_ACCESS",
             "COMMON_MASTERS_ACCESS", "ORDEREXECUTIONS_ACCESS", "ORDERDOCUMENTSUBMISSIONS_ACCESS",
             "USERUPDATEPROFILES_ACCESS", "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 17,
+        "role_key": "DEVELOPER",
+        "title": "DEVELOPER",
+        "department": "Platform & Engineering",
+        "description": "Platform Developer role with access to Dev Mode, Low-Code App Builder, Workflows, Custom Buttons, Revisions, and Technical/SOP Documentation.",
+        "is_system": True,
+        "permissions": [
+            "DEV_MODE_ACCESS",
+            "LOW_CODE_EDIT",
+            "DOCS_ACCESS",
+            "ROLES_ACCESS",
+            "PERMISSIONS_ACCESS",
+            "REPORTS_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 18,
+        "role_key": "EXECUTIVE_INSIGHTS_VIEWER",
+        "title": "EXECUTIVE INSIGHTS VIEWER",
+        "department": "Executive & Analytics",
+        "description": "Access to Executive Brief, Needs Attention Today queues, Monthly Revenue vs. Purchase Spend Trend, and Top Buyers/Suppliers Concentration Leaderboard.",
+        "is_system": True,
+        "permissions": [
+            "EXECUTIVE_INSIGHTS_ACCESS",
+            "PARTNER_CONCENTRATION_ACCESS",
+            "GLOBAL_DATE_FILTER_ACCESS",
+            "EXPORTDASHBOARDS_ACCESS",
+            "REPORTS_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 19,
+        "role_key": "QUICK_CREATE_USER",
+        "title": "QUICK CREATE USER",
+        "department": "Workspace & UX",
+        "description": "Access to the global + New Quick-Create top-bar menu. Actual record creation remains governed by each module's CREATE permission.",
+        "is_system": True,
+        "permissions": [
+            "QUICK_CREATE_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 20,
+        "role_key": "APPROVAL_INBOX_APPROVER",
+        "title": "APPROVAL INBOX APPROVER",
+        "department": "Executive & Analytics",
+        "description": "Access to the unified Notification & Approval Inbox bell drawer to review, approve, reject, and comment on pending queues from anywhere in the ERP.",
+        "is_system": True,
+        "permissions": [
+            "APPROVAL_INBOX_ACCESS",
+            "APPROVAL_INBOX_ACTION",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 21,
+        "role_key": "SIDEBAR_PERSONALIZER",
+        "title": "SIDEBAR PERSONALIZER",
+        "department": "Workspace & UX",
+        "description": "Access to Pinned Favorites and Recently Visited shortcuts in the navigation sidebar.",
+        "is_system": True,
+        "permissions": [
+            "SIDEBAR_FAVORITES_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 22,
+        "role_key": "ROLE_WORKSPACE_USER",
+        "title": "ROLE WORKSPACE USER",
+        "department": "Workspace & UX",
+        "description": "Access to role-specific Home Workspace views and global MTD/QTD/YTD/Custom date-range slicing.",
+        "is_system": True,
+        "permissions": [
+            "ROLE_WORKSPACE_ACCESS",
+            "GLOBAL_DATE_FILTER_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 23,
+        "role_key": "RECORD_DRAWER_VIEWER",
+        "title": "RECORD DRAWER VIEWER",
+        "department": "Workspace & UX",
+        "description": "Access to the slide-over Record Quick-View Drawer for inspecting SOs, POs, and Invoices without leaving list screens.",
+        "is_system": True,
+        "permissions": [
+            "RECORD_DRAWER_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 24,
+        "role_key": "ACTIVITY_COLLABORATOR",
+        "title": "ACTIVITY COLLABORATOR",
+        "department": "Workspace & UX",
+        "description": "Access to Record Activity Timeline (Chatter), viewing edit/approval history, and posting internal notes with @mentions.",
+        "is_system": True,
+        "permissions": [
+            "ACTIVITY_TIMELINE_ACCESS",
+            "ACTIVITY_TIMELINE_CREATE",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
+        ],
+    },
+    {
+        "id": 25,
+        "role_key": "ONBOARDING_GUIDE_USER",
+        "title": "ONBOARDING GUIDE USER",
+        "department": "Workspace & UX",
+        "description": "Access to the First-Run Guided Setup Checklist and inline contextual help hints on forms.",
+        "is_system": True,
+        "permissions": [
+            "ONBOARDING_CHECKLIST_ACCESS",
+            "USERUPDATEPROFILES_ACCESS",
+            "USERUPDATEPROFILES_EDIT",
         ],
     },
 ]

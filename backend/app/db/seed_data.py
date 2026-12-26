@@ -30,7 +30,7 @@ def seed_database():
                         ],
                     )
             # Keep ADMIN synced with newly added catalog codes and tighten PURCHASE/OPERATIONS/SALES defaults
-            for rkey in ("ADMIN", "IV_ADMIN", "PURCHASE", "OPERATIONS", "SALES"):
+            for rkey in ("ADMIN", "IV_ADMIN", "DEVELOPER", "PURCHASE", "OPERATIONS", "SALES"):
                 tpl = next((x for x in DEFAULT_ROLES if x["role_key"] == rkey), None)
                 if tpl:
                     db_manager.execute_write(
@@ -76,23 +76,30 @@ def seed_database():
         except Exception as perm_err:
             logger.warning(f"RBAC permissions seeding notice: {perm_err}")
 
-        # 1. Users
+        # 1. Users (skip weak default demo passwords when ENV=production)
+        import os as _os
+        _is_prod_env = _os.getenv("ENV", "development").strip().lower() == "production"
         existing_users = db_manager.execute_query("SELECT COUNT(*) as count FROM users")
-        if not existing_users or existing_users[0]['count'] == 0:
-            logger.info("Seeding SOILEX users...")
-            users = [
-                ("USR-001", "Executive Admin", "admin@soilexlifescience.com", "ADMIN", "Executive Management", get_password_hash("admin123"), "ACTIVE", None),
-                ("USR-002", "Vũ Thị Hoan", "hoan.vu@soilexlifescience.com", "EMPLOYEE", "Sales & Export", get_password_hash("emp123"), "ACTIVE", "EMP-001"),
-                ("USR-003", "Rajesh Sharma", "rajesh.s@soilexlifescience.com", "QC", "Quality Assurance & Lab", get_password_hash("qa123"), "ACTIVE", "EMP-002"),
-                ("USR-004", "Priya Nair", "priya.n@soilexlifescience.com", "HR", "Human Resources", get_password_hash("hr123"), "ACTIVE", "EMP-004"),
-                ("USR-005", "Nguyễn Văn Hùng", "hung.nguyen@soilexlifescience.com", "EMPLOYEE", "Operations & Supply", get_password_hash("emp123"), "ACTIVE", "EMP-003"),
-                ("USR-006", "Trần Quốc Bảo", "bao.tran@soilexlifescience.com", "EMPLOYEE", "Finance & Accounts", get_password_hash("emp123"), "ACTIVE", "EMP-005"),
-            ]
-            for u in users:
-                db_manager.execute_write(
-                    "INSERT INTO users (id, name, email, role, department, hashed_password, status, employee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    list(u)
-                )
+        if _is_prod_env and existing_users and existing_users[0]["count"] > 0:
+            logger.info("ENV=production: skipping demo account seeding.")
+        elif not existing_users or existing_users[0]['count'] == 0:
+            if _is_prod_env:
+                logger.warning("ENV=production with empty users table: skipping weak demo accounts. Create an admin account via bootstrap.")
+            else:
+                logger.info("Seeding SOILEX users...")
+                users = [
+                    ("USR-001", "Executive Admin", "admin@soilexlifescience.com", "ADMIN", "Executive Management", get_password_hash("admin123"), "ACTIVE", None),
+                    ("USR-002", "Vũ Thị Hoan", "hoan.vu@soilexlifescience.com", "EMPLOYEE", "Sales & Export", get_password_hash("emp123"), "ACTIVE", "EMP-001"),
+                    ("USR-003", "Rajesh Sharma", "rajesh.s@soilexlifescience.com", "QC", "Quality Assurance & Lab", get_password_hash("qa123"), "ACTIVE", "EMP-002"),
+                    ("USR-004", "Priya Nair", "priya.n@soilexlifescience.com", "HR", "Human Resources", get_password_hash("hr123"), "ACTIVE", "EMP-004"),
+                    ("USR-005", "Nguyễn Văn Hùng", "hung.nguyen@soilexlifescience.com", "EMPLOYEE", "Operations & Supply", get_password_hash("emp123"), "ACTIVE", "EMP-003"),
+                    ("USR-006", "Trần Quốc Bảo", "bao.tran@soilexlifescience.com", "EMPLOYEE", "Finance & Accounts", get_password_hash("emp123"), "ACTIVE", "EMP-005"),
+                ]
+                for u in users:
+                    db_manager.execute_write(
+                        "INSERT INTO users (id, name, email, role, department, hashed_password, status, employee_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                        list(u)
+                    )
         else:
             # Ensure employee_id is linked for existing users
             try:
@@ -102,8 +109,8 @@ def seed_database():
             except Exception:
                 pass
 
-        # Ensure baseline RBAC demo accounts exist
-        extra_dept_users = [
+        # Ensure baseline RBAC demo accounts exist (non-production only)
+        extra_dept_users = [] if _is_prod_env else [
             ("USR-005", "Nguyễn Văn Hùng", "hung.nguyen@soilexlifescience.com", "EMPLOYEE", "Operations & Supply", "emp123", "EMP-003"),
             ("USR-006", "Trần Quốc Bảo", "bao.tran@soilexlifescience.com", "EMPLOYEE", "Finance & Accounts", "emp123", "EMP-005"),
             ("USR-007", "Suresh Kumar (Purchase)", "purchase@ivicl.com", "PURCHASE", "Procurement & Production", "pur123", None),
@@ -114,6 +121,7 @@ def seed_database():
             ("USR-012", "Hoàng Minh (Operations Lead)", "operations@ivicl.com", "OPERATIONS", "Operations & Supply", "ops123", None),
             ("USR-013", "Vũ Quốc Khánh (CFO)", "cfo@ivicl.com", "CFO", "Finance & Accounts", "cfo123", None),
             ("USR-014", "Đặng Hải Nam (Import Manager)", "import@ivicl.com", "IMPORT_MANAGER", "Import & Customs", "imp123", None),
+            ("USR-DEV-001", "Platform Developer", "dev@soilexlifescience.com", "DEVELOPER", "Platform & Engineering", "dev123", None),
         ]
         for uid, uname, uemail, urole, udept, upwd, uemp in extra_dept_users:
             try:

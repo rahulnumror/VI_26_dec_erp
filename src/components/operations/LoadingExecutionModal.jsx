@@ -1,46 +1,64 @@
 import React, { useState } from 'react';
 import { X, Upload, Save, CheckSquare } from 'lucide-react';
 
-export default function LoadingExecutionModal({ onClose, onSave }) {
-  const [form, setForm] = useState({
-    date: '2026-11-18',
-    loading_no: 'EXP/IV/ELP/2026-338',
-    suppliers: 'Cochin Spices, Mekong Millers',
-    po_numbers: 'PO-2026-00101, PO-2026-00102',
+export default function LoadingExecutionModal({ initialSlip = null, onClose, onSave }) {
+  const [form, setForm] = useState(initialSlip ? {
+    date: initialSlip.date || new Date().toISOString().split('T')[0],
+    loading_no: initialSlip.loading_no || '',
+    suppliers: initialSlip.suppliers || '',
+    po_numbers: initialSlip.po_numbers || '',
+    transports: initialSlip.transports || 'MSC Overland Logistics',
+    driver_name: initialSlip.driver_name || '',
+    vehicle_no: initialSlip.vehicle_no || '',
+    driver_mobile: initialSlip.driver_mobile || '',
+    container_type: initialSlip.container_type || 'FCL',
+    container_size: initialSlip.container_size || '40 FT',
+    container_no: initialSlip.container_no || '',
+    booking_no: initialSlip.booking_no || '',
+    line_seal: initialSlip.line_seal || '',
+    self_seal: initialSlip.self_seal || '',
+    lr_no: initialSlip.lr_no || '',
+  } : {
+    date: new Date().toISOString().split('T')[0],
+    loading_no: `ELP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
+    suppliers: '',
+    po_numbers: '',
     transports: 'MSC Overland Logistics',
-    driver_name: 'Nguyen Van Minh',
-    vehicle_no: '29C-882.14',
-    driver_mobile: '+84 912 345 678',
+    driver_name: '',
+    vehicle_no: '',
+    driver_mobile: '',
     container_type: 'FCL',
     container_size: '40 FT',
-    container_no: 'MSCU-884102-3',
-    booking_no: 'BK-HPH-2026-091',
-    line_seal: 'SLX-7801-MSC',
-    self_seal: 'SLX-QC-09',
-    lr_no: 'LR-2026-9921',
+    container_no: '',
+    booking_no: '',
+    line_seal: '',
+    self_seal: '',
+    lr_no: '',
   });
 
-  const [products, setProducts] = useState([
-    {
-      selected: true,
-      product: 'CORE VENEER | EUCALYPTUS CORE VENEER 2.0 MM',
-      pcs: 1,
-      pi_qty: 100.0,
-      variance: '+10%',
-      total_loadable: 110,
-      already_dispatched: 0,
-      source_po: 'PO-2026-00101',
-      load_qty: 100,
-      per_container: 28500,
-      net_weight: 90.00,
-      gross_weight: 94.50
-    }
-  ]);
+  const [products, setProducts] = useState(
+    initialSlip?.products?.length ? initialSlip.products : [
+      {
+        selected: true,
+        product: '',
+        pcs: 1,
+        pi_qty: 0,
+        variance: '+10%',
+        total_loadable: 0,
+        already_dispatched: 0,
+        source_po: '',
+        load_qty: 0,
+        per_container: 0,
+        net_weight: 0,
+        gross_weight: 0
+      }
+    ]
+  );
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (onSave) onSave({ ...form, products });
-    onClose();
+    if (onSave) await onSave({ ...form, products });
+    else onClose();
   };
 
   return (

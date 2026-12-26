@@ -22,6 +22,7 @@ import {
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
 import { useAuth } from '../../context/AuthContext';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
 
 const FALLBACK_EMPLOYEES = [
   { id: 'EMP-001', employee_code: 'SLX-E01', full_name: 'Vũ Thị Hoan', email: 'hoan.vu@soilexlifescience.com', phone: '+84-908-112233', department: 'Sales & Export', designation: 'Senior Sales Executive', branch: 'Hanoi HQ', shift: 'Morning Shift', join_date: '2023-04-15', status: 'ACTIVE' },
@@ -51,6 +52,7 @@ const mapEmployee = (e) => ({
 });
 
 export default function EmployeeList() {
+  const { branding } = useBusinessConfig();
   const getInitialEmployees = () => {
     let list = [...FALLBACK_EMPLOYEES];
     try {
@@ -347,7 +349,7 @@ export default function EmployeeList() {
           </div>
           <div>
             <h1 className="text-lg font-bold text-slate-900 tracking-wide uppercase">
-              SOILEX EMPLOYEE DIRECTORY
+              {branding?.company_short_name || 'ERP'} EMPLOYEE DIRECTORY
             </h1>
             <p className="text-[11px] text-slate-500">Personnel, Sales, Operations, QA, Finance &amp; HR Teams</p>
           </div>

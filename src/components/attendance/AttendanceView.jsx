@@ -1162,16 +1162,16 @@ export default function AttendanceView() {
 
                           <td className="px-4 py-3.5 whitespace-nowrap">
                             <div className="flex items-center space-x-1 font-mono text-[10px]">
-                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Monday">M:{ts.mon_hours || 8}</span>
-                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Tuesday">T:{ts.tue_hours || 8}</span>
-                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Wednesday">W:{ts.wed_hours || 8}</span>
-                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Thursday">Th:{ts.thu_hours || 8}</span>
-                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Friday">F:{ts.fri_hours || 8}</span>
+                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Monday">M:{ts.mon_hours ?? 0}</span>
+                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Tuesday">T:{ts.tue_hours ?? 0}</span>
+                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Wednesday">W:{ts.wed_hours ?? 0}</span>
+                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Thursday">Th:{ts.thu_hours ?? 0}</span>
+                              <span className="bg-slate-100 px-1 py-0.5 rounded text-slate-700" title="Friday">F:{ts.fri_hours ?? 0}</span>
                             </div>
                           </td>
 
                           <td className="px-4 py-3.5 whitespace-nowrap font-mono font-black text-center text-[#1E40AF] text-sm">
-                            {ts.total_hours || 40.0}h
+                            {ts.total_hours ?? 0}h
                           </td>
 
                           <td className="px-4 py-3.5 whitespace-nowrap">
@@ -2174,6 +2174,7 @@ export default function AttendanceView() {
             </div>
 
             {/* Top Quick Reference Grid */}
+            <div className="print-document space-y-4">
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs">
               <div>
                 <span className="text-[10px] font-bold text-slate-400 uppercase block">Timesheet ID</span>
@@ -2295,6 +2296,7 @@ export default function AttendanceView() {
                   );
                 })}
               </div>
+            </div>
             </div>
 
             {/* Footer Actions */}

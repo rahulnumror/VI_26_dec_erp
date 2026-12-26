@@ -31,6 +31,8 @@ import {
   Sun
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { useFeedback } from '../ui';
 import api from '../../services/api';
 
 const FALLBACK_EMPLOYEES = [
@@ -54,6 +56,9 @@ const FALLBACK_HOLIDAYS = [
 
 export default function EmployeePortal({ onNavigate }) {
   const { user } = useAuth();
+  const { branding } = useBusinessConfig();
+  const feedback = useFeedback();
+  const companyName = branding?.company_name || 'Your Company';
   const [activeTab, setActiveTab] = useState('HOURS_TRACKER');
   const [employees, setEmployees] = useState(FALLBACK_EMPLOYEES);
   
@@ -2441,7 +2446,7 @@ export default function EmployeePortal({ onNavigate }) {
                       Initiate Formal Resignation &amp; Separation
                     </h2>
                     <p className="text-xs text-slate-600 max-w-2xl leading-relaxed">
-                      We appreciate your contributions to SOILEX Life Sciences. If you have decided to transition out of your role, please complete this formal resignation form. This initiates your notice period, multi-department no-dues clearance, and Full &amp; Final (F&amp;F) settlement calculation.
+                      We appreciate your contributions to {companyName}. If you have decided to transition out of your role, please complete this formal resignation form. This initiates your notice period, multi-department no-dues clearance, and Full &amp; Final (F&amp;F) settlement calculation.
                     </p>
                   </div>
                 </div>
@@ -2588,7 +2593,7 @@ export default function EmployeePortal({ onNavigate }) {
                         className="mt-0.5 w-4 h-4 text-[#1E40AF] border-slate-300 rounded focus:ring-[#1E40AF] cursor-pointer"
                       />
                       <span className="text-xs text-amber-950 font-medium leading-relaxed">
-                        I hereby formally submit my resignation from SOILEX Life Sciences. I confirm that I will complete the required knowledge transfer, return all company property (laptop, ID access badge, corporate cards), and obtain clearance from IT, Finance, and Facility Administration prior to my Last Working Day.
+                        I hereby formally submit my resignation from {companyName}. I confirm that I will complete the required knowledge transfer, return all company property (laptop, ID access badge, corporate cards), and obtain clearance from IT, Finance, and Facility Administration prior to my Last Working Day.
                       </span>
                     </label>
                   </div>
@@ -2959,7 +2964,7 @@ export default function EmployeePortal({ onNavigate }) {
                   <div className="flex justify-between font-bold text-slate-900 border-t pt-1">
                     <span>Total Gross Pay:</span>
                     <span className="text-[#1E40AF]">
-                      ${(Number(viewingSlip.basic_pay || 2200) + Number(viewingSlip.allowances || 450)).toLocaleString()}
+                      ${(Number(viewingSlip.basic_pay || 0) + Number(viewingSlip.allowances || 0) + Number(viewingSlip.overtime_pay || 0)).toLocaleString()}
                     </span>
                   </div>
                 </div>
@@ -3000,6 +3005,16 @@ export default function EmployeePortal({ onNavigate }) {
             </div>
 
             <div className="flex justify-end gap-3 pt-2">
+              <button
+                onClick={async () => {
+                  const res = await api.downloadPdf(`/pdf/payslip/${encodeURIComponent(viewingSlip.id)}`, `PAYSLIP_${viewingSlip.id}.pdf`);
+                  if (!res.ok) feedback.error(res.error || 'Could not download payslip PDF');
+                }}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-md text-xs font-bold flex items-center space-x-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download PDF</span>
+              </button>
               <button
                 onClick={() => window.print()}
                 className="px-4 py-2 border border-[#E2E8F0] rounded-md text-xs font-bold text-slate-700 hover:bg-slate-50 flex items-center space-x-1.5"

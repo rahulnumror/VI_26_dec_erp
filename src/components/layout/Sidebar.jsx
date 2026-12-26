@@ -1,4 +1,6 @@
 import React, { useState, useEffect } from 'react';
+import { useBusinessConfig } from '../../context/BusinessConfigContext';
+import { Palette, BookOpen, Blocks, Star, Clock, X } from 'lucide-react';
 import {
   Home,
   ShoppingCart,
@@ -33,53 +35,71 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
-function SectionDivider({ label, isCollapsed }) {
+function SectionDivider({ label, isCollapsed, collapsible = false, open = true, onToggle }) {
   if (isCollapsed) {
-    return <div className="my-2 mx-3 border-t border-slate-200/80" />;
+    return <div data-group-header="true" className="my-2 mx-3 border-t border-slate-200/80" />;
+  }
+  const toTitle = (s) =>
+    String(s || '')
+      .toLowerCase()
+      .replace(/\b\w/g, (c) => c.toUpperCase())
+      .replace(/\b(Pi|Po|Qc|Bl|Awb|Hr|Bi|Wh|Okrs|Grn|F&F|Sop|Iam)\b/g, (m) => m.toUpperCase());
+  if (collapsible && onToggle) {
+    return (
+      <button
+        type="button"
+        data-group-header="true"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="w-full flex items-center justify-between gap-2 pt-3 pb-1 px-2.5 select-none group rounded-md hover:bg-[var(--erp-surface-muted)] transition-colors"
+      >
+        <span className="text-[10.5px] font-bold tracking-[0.04em] text-slate-400 group-hover:text-[var(--erp-text)] transition-colors">
+          {toTitle(label)}
+        </span>
+        {open ? (
+          <ChevronDown className="w-3 h-3 text-slate-400 group-hover:text-[var(--erp-text)]" />
+        ) : (
+          <ChevronRight className="w-3 h-3 text-slate-400 group-hover:text-[var(--erp-text)]" />
+        )}
+      </button>
+    );
   }
   return (
-    <div className="flex items-center space-x-2 pt-3 pb-1.5 pr-3 select-none">
-      <span className="w-3 h-[1px] bg-slate-300 shrink-0" />
-      <span className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-400">
-        {label}
+    <div data-group-header="true" className="flex items-center space-x-2 pt-3.5 pb-1 px-3 select-none">
+      <span className="text-[10.5px] font-bold tracking-[0.04em] text-slate-400">
+        {toTitle(label)}
       </span>
+      <span className="flex-1 h-[1px] bg-slate-200/70" />
     </div>
   );
 }
 
 function SoliexBrandLogo({ isCollapsed }) {
+  const { branding } = useBusinessConfig();
+  const brandName = branding?.company_name || 'Your Company ERP';
+  const tagline = branding?.tagline || 'ENTERPRISE ERP';
+  const logoUrl = branding?.logo_url;
   return (
-    <div className="flex items-center justify-center space-x-2.5">
-      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#38BDF8] via-[#0284C7] to-[#2563EB] flex items-center justify-center shadow-sm ring-2 ring-sky-100 shrink-0 transition-transform duration-200 group-hover:scale-105">
-        <svg
-          viewBox="0 0 36 36"
-          className="w-5 h-5"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
-          aria-label="Soliexlifesciences Logo"
-        >
-          <path
-            d="M11 11.5C11 9.5 13 8 16.5 8C19.5 8 21.5 9.4 22 11.2M22 21.5C22 24 19.5 25.5 16 25.5C12.5 25.5 10.5 24 10 22M11 11.5C11 16 22 15.5 22 21.5"
-            stroke="white"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-          />
-          <path
-            d="M19 10V26H27"
-            stroke="#BAE6FD"
-            strokeWidth="2.4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
+    <div className="flex items-center justify-center space-x-2.5 min-w-0">
+      <div
+        style={{ background: 'linear-gradient(135deg, var(--erp-accent) 0%, var(--erp-primary) 100%)' }}
+        className="w-9 h-9 rounded-xl flex items-center justify-center shadow-sm ring-2 ring-sky-100 shrink-0 overflow-hidden transition-transform duration-200 group-hover:scale-105"
+      >
+        {logoUrl ? (
+          <img src={logoUrl} alt={brandName} className="w-full h-full object-contain bg-white p-0.5" />
+        ) : (
+          <span className="text-white font-black text-xs tracking-tight">
+            {(branding?.company_short_name || brandName.slice(0, 2)).slice(0, 2).toUpperCase()}
+          </span>
+        )}
       </div>
       {!isCollapsed && (
-        <div className="flex flex-col text-left leading-tight">
-          <span className="text-[14px] font-display font-extrabold tracking-tight bg-gradient-to-r from-[#0369A1] via-[#0284C7] to-[#2563EB] bg-clip-text text-transparent">
-            Soliexlifesciences
+        <div className="flex flex-col text-left leading-tight min-w-0">
+          <span className="text-[13px] font-display font-extrabold tracking-tight truncate" style={{ color: 'var(--erp-primary)' }}>
+            {brandName}
           </span>
-          <span className="text-[9px] font-bold uppercase tracking-[0.16em] text-sky-600/80 mt-0.5">
-            ENTERPRISE ERP
+          <span className="text-[9px] font-bold uppercase tracking-[0.14em] truncate mt-0.5" style={{ color: 'var(--erp-text-muted)' }}>
+            {tagline}
           </span>
         </div>
       )}
@@ -93,8 +113,253 @@ export default function Sidebar({
   onSelectTab,
   isCollapsed,
   onToggleCollapse,
+  canDev = false,
+  devMode = false,
+  publishedApps = [],
+  recentTabs = [],
 }) {
   const { user, normalizedRole, canAccessTab, hasPermission, hasAnyPermission } = useAuth();
+  const canPersonalize = hasPermission('SIDEBAR_FAVORITES_ACCESS');
+  const favStorageKey = `erp_pinned_tabs_v1_${user?.id || user?.email || 'default'}`;
+  const [pinnedTabs, setPinnedTabs] = useState(() => {
+    try {
+      const raw = localStorage.getItem(favStorageKey);
+      return raw ? JSON.parse(raw) : [];
+    } catch {
+      return [];
+    }
+  });
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(favStorageKey);
+      setPinnedTabs(raw ? JSON.parse(raw) : []);
+    } catch {
+      setPinnedTabs([]);
+    }
+  }, [favStorageKey]);
+
+  const formatTabName = (tabId) => {
+    const labels = {
+      main: 'Dashboard',
+      import_dashboard: 'Import Dash',
+      finance: 'Finance & GL',
+      procurement: 'Procurement',
+      accounts: 'Accounts',
+      transactions: 'Transactions',
+      inventory: 'Inventory',
+      operations: 'Operations',
+      export: 'Export Hub',
+      proforma_invoice: 'Proforma Inv',
+      buyers: 'Buyers',
+      suppliers: 'Suppliers',
+      brokers: 'Brokers',
+      products: 'Products',
+      hr_dashboard: 'HR Dashboard',
+      employees: 'Employees',
+      attendance: 'Attendance',
+      payroll: 'Payroll',
+      assets: 'Assets',
+      reports: 'Reports',
+      todo: 'Todo Desk',
+      calendar: 'Calendar',
+      my_day: 'My Day',
+      settings_studio: 'Settings',
+      masters: 'Masters',
+      user_management: 'IAM / Roles',
+      builder: 'Low-Code',
+      docs: 'Docs & SOP',
+    };
+    if (String(tabId || '').startsWith('custom_app:')) return tabId.slice(11).replace(/_/g, ' ');
+    return labels[tabId] || String(tabId || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+  };
+
+  const togglePinCurrent = () => {
+    if (!activeTab) return;
+    setPinnedTabs((prev) => {
+      const next = prev.includes(activeTab)
+        ? prev.filter((t) => t !== activeTab)
+        : [activeTab, ...prev].slice(0, 6);
+      try { localStorage.setItem(favStorageKey, JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  const [hoverTip, setHoverTip] = useState(null); // { title, desc, group, links, top, left }
+  const hideTipTimerRef = React.useRef(null);
+  const [moduleFilter, setModuleFilter] = useState('');
+  const [openGroups, setOpenGroups] = useState(() => {
+    try {
+      const raw = localStorage.getItem('erp_sidebar_groups_v1');
+      return raw ? JSON.parse(raw) : { TRANSACTION: true, REPORTS: false, HR: false, TASK: false, MASTER: false, USER_MGMT: false };
+    } catch {
+      return { TRANSACTION: true, REPORTS: false, HR: false, TASK: false, MASTER: false, USER_MGMT: false };
+    }
+  });
+  const toggleGroup = (gKey) => {
+    setOpenGroups((prev) => {
+      const next = { ...prev, [gKey]: !prev[gKey] };
+      try { localStorage.setItem('erp_sidebar_groups_v1', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
+  const navRef = React.useRef(null);
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const q = moduleFilter.trim().toLowerCase();
+    const btns = nav.querySelectorAll('button');
+    btns.forEach((btn) => {
+      if (btn.hasAttribute('data-group-header')) return;
+      if (!q) {
+        btn.removeAttribute('data-filter-hidden');
+        return;
+      }
+      const txt = (btn.textContent || '').toLowerCase();
+      if (txt.includes(q)) btn.removeAttribute('data-filter-hidden');
+      else btn.setAttribute('data-filter-hidden', 'true');
+    });
+  }, [moduleFilter, openGroups, isCollapsed]);
+  const isCurrentPinned = pinnedTabs.includes(activeTab);
+
+  const SIDEBAR_HOVER_INFO = {
+    DASHBOARDS: {
+      title: 'Executive Dashboards',
+      group: 'Overview',
+      desc: 'Live KPIs, Executive Brief, revenue trends, partner concentration & module pulse cards.',
+      links: [
+        { label: 'Executive Overview', tab: 'main' },
+        { label: 'Import Dashboard', tab: 'import_dashboard' },
+      ],
+    },
+    'IMPORT OPS': {
+      title: 'Import Operations',
+      group: 'Transactions',
+      desc: 'Purchase orders, warehouse inventory, order executions, claims & import analytics.',
+      links: [
+        { label: 'Import Dashboard', tab: 'import_dashboard' },
+        { label: 'Purchase Orders', tab: 'procurement', subTab: 'purchase_orders' },
+        { label: 'Warehouse Inventory', tab: 'inventory' },
+      ],
+    },
+    'EXPORT OPS': {
+      title: 'Export Operations',
+      group: 'Transactions',
+      desc: 'Export contracts, proforma invoices (PI), sales orders & outbound dispatch.',
+      links: [
+        { label: 'Export Hub', tab: 'export' },
+        { label: 'Proforma Invoices', tab: 'proforma_invoice' },
+        { label: 'Sales Orders', tab: 'finance', subTab: 'sales_orders' },
+      ],
+    },
+    IMPORT: {
+      title: 'Import Operations',
+      group: 'Transactions',
+      desc: 'Purchase orders, warehouse inventory, order executions, claims & import analytics.',
+      links: [
+        { label: 'Import Dashboard', tab: 'import_dashboard' },
+        { label: 'Purchase Orders', tab: 'procurement', subTab: 'purchase_orders' },
+        { label: 'Warehouse Inventory', tab: 'inventory' },
+      ],
+    },
+    EXPORT: {
+      title: 'Export Operations',
+      group: 'Transactions',
+      desc: 'Export contracts, proforma invoices (PI), sales orders & outbound dispatch.',
+      links: [
+        { label: 'Export Hub', tab: 'export' },
+        { label: 'Proforma Invoices', tab: 'proforma_invoice' },
+        { label: 'Sales Orders', tab: 'finance', subTab: 'sales_orders' },
+      ],
+    },
+    TRANSACTIONS: {
+      title: 'Transactions & Ledger',
+      group: 'Finance',
+      desc: 'Day-to-day financial entries, vouchers & transaction history.',
+      links: [{ label: 'All Transactions', tab: 'transactions' }],
+    },
+    ACCOUNTS: {
+      title: 'Accounts & Payments',
+      group: 'Finance',
+      desc: 'Receivables, payables, bank settlements, advance payments & expenses.',
+      links: [
+        { label: 'Accounts & Payments', tab: 'accounts' },
+        { label: 'Buyer Aging Report', tab: 'finance', subTab: 'buyer_aging' },
+        { label: 'Chart of Accounts & GL', tab: 'finance', subTab: 'general_ledger' },
+      ],
+    },
+    REPORTS: { title: 'Reports & Analytics', group: 'Insights', desc: 'Business intelligence summaries, shipment status & audit trails.', links: [{ label: 'Open Reports', tab: 'reports' }] },
+    VISITS: { title: 'Client & Field Visits', group: 'CRM', desc: 'Log buyer/supplier meetings, follow-ups & visit notes.', links: [{ label: 'Open Visits', tab: 'visits' }] },
+    'DRIVER ENTRY': { title: 'Driver & Fleet Entry', group: 'Logistics', desc: 'Trucking logs, trip sheets, loading slips & fleet dispatches.', links: [{ label: 'Open Driver Entry', tab: 'driver_entry' }] },
+    'HR DASHBOARD': { title: 'HR & Workforce Dashboard', group: 'HR', desc: 'Headcount, retention, appraisal bands & compensation mix.', links: [{ label: 'HR Overview', tab: 'hr_dashboard' }] },
+    EMPLOYEES: { title: 'Employee Directory', group: 'HR', desc: 'Staff profiles, departments, designations, recruitment & performance.', links: [{ label: 'Directory', tab: 'employees' }, { label: 'Recruitment', tab: 'recruitment' }] },
+    ATTENDANCE: { title: 'Attendance & Leaves', group: 'HR', desc: 'Daily logs, overtime, leave balances & pending leave requests.', links: [{ label: 'Attendance & Leaves', tab: 'attendance' }] },
+    PAYROLL: { title: 'Payroll & Salary Slips', group: 'HR', desc: 'Monthly payroll runs, allowances, deductions & downloadable payslips.', links: [{ label: 'Open Payroll', tab: 'payroll' }] },
+    ASSETS: { title: 'Asset Management', group: 'HR', desc: 'Company hardware, vehicles, handover receipts & depreciation.', links: [{ label: 'Open Assets', tab: 'assets' }] },
+    'TODO DASHBOARD': { title: 'Todo Dashboard', group: 'Workspace', desc: 'Personal and team tasks, deadlines & priorities.', links: [{ label: 'Todo Desk', tab: 'todo' }] },
+    'MY DAY': { title: 'My Day', group: 'Workspace', desc: 'Focused daily checklist for tasks due today.', links: [{ label: 'Open My Day', tab: 'my_day' }] },
+    'NEXT 7 DAYS': { title: 'Next 7 Days', group: 'Workspace', desc: 'Upcoming week planner for tasks and milestones.', links: [{ label: 'Next 7 Days', tab: 'next_7_days' }] },
+    WORKSPACE: { title: 'Team Workspaces', group: 'Workspace', desc: 'Shared project boards and collaborative task lists.', links: [{ label: 'Open Workspace', tab: 'workspace' }] },
+    'MY CALENDAR': { title: 'Calendar & Events', group: 'Workspace', desc: 'Schedules, shipment ETAs, meetings & team deadlines.', links: [{ label: 'Open Calendar', tab: 'calendar' }] },
+    BUYERS: { title: 'Buyers & Consignees', group: 'Masters', desc: 'Customer directory, credit terms, contacts & order history.', links: [{ label: 'View Buyers', tab: 'buyers' }] },
+    SUPPLIERS: { title: 'Suppliers & Farms', group: 'Masters', desc: 'Qualified vendor directory, origins & procurement records.', links: [{ label: 'View Suppliers', tab: 'suppliers' }] },
+    BROKERS: { title: 'Trade Brokers', group: 'Masters', desc: 'Broker contacts, commission records & trade links.', links: [{ label: 'View Brokers', tab: 'brokers' }] },
+    PRODUCTS: { title: 'Product Catalog', group: 'Masters', desc: 'SKUs, commodities, HS codes, specs & pricing.', links: [{ label: 'Open Catalog', tab: 'products' }] },
+    MASTERS: { title: 'System Masters', group: 'Masters', desc: 'Ports, currencies, warehouses, departments & reference tables.', links: [{ label: 'Open Masters', tab: 'masters' }] },
+    'USER MANAGEMENT': {
+      title: 'Users, Roles & Permissions',
+      group: 'Admin',
+      desc: 'Create IAM accounts, assign RBAC roles & manage granular permissions.',
+      links: [
+        { label: 'Permissions', tab: 'user_mgmt', subTab: 'permissions' },
+        { label: 'Roles', tab: 'user_mgmt', subTab: 'roles' },
+        { label: 'Users', tab: 'user_mgmt', subTab: 'users' },
+      ],
+    },
+    'SETTINGS STUDIO': { title: 'Settings & Branding Studio', group: 'Config', desc: 'Company name, logo, colors, theme, currencies, PDF layout & module flags.', links: [{ label: 'Open Settings', tab: 'settings_studio' }] },
+    'LOW-CODE STUDIO': { title: 'Low-Code App Builder', group: 'Dev', desc: 'Build custom forms, fields, workflows, buttons & published sidebar apps.', links: [{ label: 'Open Builder', tab: 'builder' }] },
+    'DOCS & SOP': { title: 'Docs & SOP Center', group: 'Dev', desc: 'Role guides, step-by-step SOPs, workflows & Enhancement Plans.', links: [{ label: 'Open Docs', tab: 'docs' }] },
+  };
+
+  const cancelHideTip = () => {
+    if (hideTipTimerRef.current) {
+      clearTimeout(hideTipTimerRef.current);
+      hideTipTimerRef.current = null;
+    }
+  };
+  const scheduleHideTip = () => {
+    cancelHideTip();
+    hideTipTimerRef.current = setTimeout(() => setHoverTip(null), 150);
+  };
+
+  const handleNavMouseOver = (e) => {
+    // Only pop out the floating flyout when the sidebar is collapsed to icons.
+    // When expanded, all modules and sub-menus live inline so nothing blocks the main workspace.
+    if (!isCollapsed) {
+      setHoverTip(null);
+      return;
+    }
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    if (btn.closest('[role="tooltip"]')) {
+      cancelHideTip();
+      return;
+    }
+    const raw = (btn.getAttribute('title') || btn.textContent || '').replace(/\s+/g, ' ').trim();
+    if (!raw || raw.length > 48) return;
+    const info = SIDEBAR_HOVER_INFO[raw.toUpperCase()];
+    if (!info) return;
+    cancelHideTip();
+    const rect = btn.getBoundingClientRect();
+    const clampedTop = Math.min(Math.max(12, rect.top), window.innerHeight - 190);
+    setHoverTip({
+      title: info.title,
+      group: info.group,
+      desc: info.desc,
+      links: info.links || [],
+      top: clampedTop,
+      left: rect.right + 10,
+    });
+  };
+  const { isModuleEnabled } = useBusinessConfig();
   const isInactiveUser = String(user?.status || 'ACTIVE').toUpperCase() === 'INACTIVE';
   const isAdmin =
     !isInactiveUser &&
@@ -246,7 +511,7 @@ export default function Sidebar({
       icon: FileText,
       isLeaf: false,
       items: [
-        { id: 'exp_pi', label: 'PROFORMA INVOICE', target: 'proforma_invoice', subTab: 'list', badge: 19, perms: ['EXPORTPIS_ACCESS', 'EXPORTPIS_CREATE'] },
+        { id: 'exp_pi', label: 'PROFORMA INVOICE', target: 'proforma_invoice', subTab: 'list', perms: ['EXPORTPIS_ACCESS', 'EXPORTPIS_CREATE'] },
         { id: 'exp_pi_confirm', label: 'PI CONFIRM', target: 'proforma_invoice', subTab: 'confirm', perms: ['EXPORTPIS_CONFIRM_ACCESS', 'EXPORTPIS_ACCESS'] },
         { id: 'exp_so', label: 'SALES ORDERS', target: 'finance', subTab: 'sales_orders', perms: ['SALESORDERS_ACCESS'] },
       ],
@@ -294,7 +559,7 @@ export default function Sidebar({
     { id: 'tx_vnd_ledger', label: 'VENDOR LEDGER', target: 'transactions', subTab: 'VENDOR', perms: ['PAYMENTLEDGERVENDORS_ACCESS'] },
     { id: 'tx_byr_ledger', label: 'BUYER LEDGER', target: 'transactions', subTab: 'BUYER', perms: ['PAYMENTLEDGERBUYERS_ACCESS'] },
     { id: 'tx_sup_ledger', label: 'SUPPLIER LEDGER', target: 'transactions', subTab: 'SUPPLIER', perms: ['PAYMENTLEDGERVENDORS_ACCESS', 'ACCOUNTPAYABLES_ACCESS'] },
-    { id: 'tx_emp_expense', label: 'EMPLOYEE EXPENSE', target: 'transactions', subTab: 'EMPLOYEE_EXPENSE', badge: 1, perms: ['EXPENSES_ACCESS'] },
+    { id: 'tx_emp_expense', label: 'EMPLOYEE EXPENSE', target: 'transactions', subTab: 'EMPLOYEE_EXPENSE', perms: ['EXPENSES_ACCESS'] },
     { id: 'tx_off_expense', label: 'OFFICE EXPENSE', target: 'transactions', subTab: 'OFFICE_EXPENSE', perms: ['EXPENSEOFFICES_ACCESS'] },
     { id: 'tx_sal_payment', label: 'SALARY PAYMENT', target: 'transactions', subTab: 'SALARY_PAYMENT', perms: ['PAYROLLSALARYPAYMENTS_ACCESS', 'PAYROLLSALARYS_ACCESS'] },
   ];
@@ -343,19 +608,54 @@ export default function Sidebar({
     { id: 'countries', label: 'COUNTRY', target: 'masters', subTab: 'countries', perms: ['COMMON_MASTERS_ACCESS'] },
   ];
 
-  const visibleImportSections = importSections
-    .map((sec) => (sec.isLeaf ? (isAllowed(sec.perms) ? sec : null) : { ...sec, items: sec.items.filter((s) => isAllowed(s.perms)) }))
-    .filter((sec) => sec && (sec.isLeaf || sec.items.length > 0));
+  const visibleImportSections = isModuleEnabled('import')
+    ? importSections
+        .filter((sec) => {
+          if (sec.id === 'import_dashboard' && !isModuleEnabled('import_dashboard')) return false;
+          if (sec.id === 'imp_purchase' && !isModuleEnabled('procurement')) return false;
+          if (sec.id === 'imp_operation' && !isModuleEnabled('operations')) return false;
+          if (sec.id === 'imp_inventory' && !isModuleEnabled('inventory')) return false;
+          if (sec.id === 'imp_reports' && !isModuleEnabled('reports')) return false;
+          return true;
+        })
+        .map((sec) => (sec.isLeaf ? (isAllowed(sec.perms) ? sec : null) : { ...sec, items: sec.items.filter((s) => isAllowed(s.perms)) }))
+        .filter((sec) => sec && (sec.isLeaf || sec.items.length > 0))
+    : [];
 
-  const visibleExportSections = exportSections
-    .map((sec) => (sec.isLeaf ? (isAllowed(sec.perms) ? sec : null) : { ...sec, items: sec.items.filter((s) => isAllowed(s.perms)) }))
-    .filter((sec) => sec && (sec.isLeaf || sec.items.length > 0));
+  const visibleExportSections = isModuleEnabled('export')
+    ? exportSections
+        .filter((sec) => {
+          if (sec.id === 'exp_purch_dash' && !isModuleEnabled('procurement')) return false;
+          if (sec.id === 'exp_ops_dash' && !isModuleEnabled('operations')) return false;
+          if (sec.id === 'exp_purchase' && !isModuleEnabled('procurement')) return false;
+          if (sec.id === 'exp_ops' && !isModuleEnabled('operations')) return false;
+          return true;
+        })
+        .map((sec) => {
+          if (sec.isLeaf) return isAllowed(sec.perms) ? sec : null;
+          let filteredItems = sec.items.filter((s) => isAllowed(s.perms));
+          if (sec.id === 'exp_sales' && !isModuleEnabled('proforma_invoice')) {
+            filteredItems = filteredItems.filter((s) => s.target !== 'proforma_invoice');
+          }
+          return { ...sec, items: filteredItems };
+        })
+        .filter((sec) => sec && (sec.isLeaf || sec.items.length > 0))
+    : [];
 
   const visibleMasterSections = masterSections.filter((sec) => isAllowed(sec.perms));
-  const visibleTransactionItems = transactionItems.filter((sec) => isAllowed(sec.perms));
-  const visibleAccountsSections = accountsSections
-    .map((sec) => ({ ...sec, items: sec.items.filter((s) => isAllowed(s.perms)) }))
-    .filter((sec) => sec.items.length > 0);
+  const visibleTransactionItems = isModuleEnabled('transactions')
+    ? transactionItems.filter((sec) => isAllowed(sec.perms))
+    : [];
+  const visibleAccountsSections = isModuleEnabled('accounts')
+    ? accountsSections
+        .filter((sec) => {
+          if (sec.id === 'acc_import' && !isModuleEnabled('import')) return false;
+          if (sec.id === 'acc_export' && !isModuleEnabled('export')) return false;
+          return true;
+        })
+        .map((sec) => ({ ...sec, items: sec.items.filter((s) => isAllowed(s.perms)) }))
+        .filter((sec) => sec.items.length > 0)
+    : [];
 
   const employeeMenuGroups = [
     {
@@ -363,7 +663,7 @@ export default function Sidebar({
       items: [
         { id: 'employee_portal', label: 'MY HOURS & PORTAL', icon: UserCheck },
         { id: 'todo', label: 'TODO DASHBOARD', icon: CheckSquare },
-        { id: 'calendar', label: 'MY CALENDER', icon: Calendar },
+        { id: 'calendar', label: 'MY CALENDAR', icon: Calendar },
         { id: 'my_day', label: 'MY DAY', icon: Sun },
         { id: 'driver_entry', label: 'DRIVER ENTRY', icon: Car },
       ],
@@ -386,17 +686,33 @@ export default function Sidebar({
     activeTab === 'proforma_invoice' ||
     (activeTab === 'finance' && activeSubTab === 'sales_orders');
 
-  const showReportsSection = isAdmin || canAccessTab('reports') || canAccessTab('visits') || canAccessTab('driver_entry');
-  const showHrSection = isAdmin || canAccessTab('hr_dashboard') || canAccessTab('employees') || canAccessTab('attendance') || canAccessTab('payroll') || canAccessTab('assets');
-  const showTaskSection = isAdmin || canAccessTab('todo') || canAccessTab('my_day') || canAccessTab('next_7_days') || canAccessTab('workspace') || canAccessTab('calendar');
-  const showMasterSection = isAdmin || canAccessTab('buyers') || canAccessTab('suppliers') || canAccessTab('brokers') || canAccessTab('products') || visibleMasterSections.length > 0;
+  const showReportsSection =
+    (isModuleEnabled('reports') && (isAdmin || canAccessTab('reports'))) ||
+    (isModuleEnabled('visits') && (isAdmin || canAccessTab('visits'))) ||
+    (isModuleEnabled('driver_entry') && (isAdmin || canAccessTab('driver_entry')));
+  const showHrSection =
+    isModuleEnabled('hr') &&
+    (isAdmin ||
+      canAccessTab('hr_dashboard') ||
+      canAccessTab('employees') ||
+      canAccessTab('attendance') ||
+      (isModuleEnabled('payroll') && canAccessTab('payroll')) ||
+      (isModuleEnabled('assets') && canAccessTab('assets')));
+  const showTaskSection =
+    (isModuleEnabled('workspace') &&
+      (isAdmin || canAccessTab('todo') || canAccessTab('my_day') || canAccessTab('next_7_days') || canAccessTab('workspace'))) ||
+    (isModuleEnabled('calendar') && (isAdmin || canAccessTab('calendar')));
+  const showMasterSection =
+    (isModuleEnabled('partners') && (isAdmin || canAccessTab('buyers') || canAccessTab('suppliers') || canAccessTab('brokers'))) ||
+    (isModuleEnabled('products') && (isAdmin || canAccessTab('products'))) ||
+    visibleMasterSections.length > 0;
   const showUserMgmtSection = isAdmin || hasPermission('PERMISSIONS_ACCESS') || hasPermission('ROLES_ACCESS') || hasPermission('USERS_ACCESS');
 
   const navItemClass = (isActive) =>
-    `w-full flex items-center justify-between px-3 py-2 rounded-lg text-[12px] transition-all duration-150 ${
+    `w-full flex items-center justify-between px-3 py-2 rounded-[9px] text-[12.5px] transition-all duration-150 ${
       isActive
-        ? 'bg-[var(--erp-primary-soft)] text-[var(--erp-primary-text)] font-bold shadow-2xs border-l-[3px] border-[var(--erp-primary)]'
-        : 'text-slate-600 hover:bg-slate-100/80 hover:text-slate-900 font-medium'
+        ? 'bg-[var(--erp-primary-soft)] text-[var(--erp-primary-text)] font-semibold shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--erp-primary)_22%,transparent)]'
+        : 'text-slate-600 hover:bg-slate-100/70 hover:text-slate-900 font-medium'
     } ${isCollapsed ? 'justify-center px-2' : ''}`;
 
   const iconClass = (isActive) =>
@@ -406,33 +722,53 @@ export default function Sidebar({
 
   return (
     <aside
+      onMouseOver={handleNavMouseOver}
+      onMouseLeave={scheduleHideTip}
+      onClick={(e) => {
+        if (!e.target.closest('[role="tooltip"]')) setHoverTip(null);
+      }}
       style={{ backgroundColor: 'var(--erp-sidebar-bg)', borderColor: 'var(--erp-border)' }}
-      className={`fixed top-0 left-0 h-screen border-r z-50 flex flex-col transition-all duration-300 shadow-[2px_0_12px_rgba(15,23,42,0.03)] ${
+      className={`fixed top-0 left-0 h-screen backdrop-blur-xl border-r z-50 flex flex-col transition-all duration-300 shadow-[2px_0_24px_rgba(15,23,42,0.06)] ${
         isCollapsed ? 'w-[72px]' : 'w-[258px]'
       }`}
     >
-      {/* ─── 1. BRAND LOGO & CIRCULAR GREEN COLLAPSE HANDLE ─────────── */}
-      <div className="h-[68px] flex items-center justify-between px-3.5 relative shrink-0 border-b border-slate-100/80">
+      {/* ─── 1. BRAND APP ICON (Click App Icon to Expand / Collapse · ⌘\) ─────────── */}
+      <div
+        className={`flex items-center px-3.5 relative shrink-0 border-b ${isCollapsed ? 'justify-center' : 'justify-start'}`}
+        style={{ height: 'var(--erp-topbar-h)', borderColor: 'var(--erp-border)' }}
+      >
         <button
-          onClick={() => handleItemClick(isMinimalSelfService ? 'employee_portal' : 'main')}
-          className="flex items-center justify-center group focus:outline-none"
-          title="Soliexlifesciences ERP Home"
+          type="button"
+          onClick={onToggleCollapse}
+          className={`flex items-center group focus:outline-none min-w-0 w-full rounded-[10px] py-1 px-1 hover:bg-[var(--erp-surface-muted)] transition-colors ${
+            isCollapsed ? 'justify-center' : 'justify-start'
+          }`}
+          title={isCollapsed ? 'Expand sidebar (⌘\\)' : 'Collapse sidebar (⌘\\)'}
+          aria-label={isCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
         >
           <SoliexBrandLogo isCollapsed={isCollapsed} />
         </button>
-
-        <button
-          onClick={onToggleCollapse}
-          title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-          style={{ backgroundColor: 'var(--erp-primary)' }}
-          className="absolute -right-3 top-6 w-6 h-6 text-white rounded-full flex items-center justify-center shadow-md hover:scale-110 transition-all z-20 border-2 border-white"
-        >
-          {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-        </button>
       </div>
 
-      {/* ─── 2. SCROLLABLE NAVIGATION MATCHING 3 REFERENCE SNIPS ────── */}
-      <nav className="flex-1 overflow-y-auto pb-4 px-2.5 space-y-0.5">
+      {/* ─── 2. SCROLLABLE NAVIGATION (Market-Leader Accordions + Filter) ────── */}
+      {!isCollapsed && !isInactiveUser && (
+        <div className="px-2.5 pt-2 pb-1 shrink-0">
+          <input
+            type="text"
+            value={moduleFilter}
+            onChange={(e) => setModuleFilter(e.target.value)}
+            placeholder="Filter modules…"
+            aria-label="Filter sidebar modules"
+            style={{
+              backgroundColor: 'var(--erp-surface-muted)',
+              borderColor: 'var(--erp-border)',
+              color: 'var(--erp-text)',
+            }}
+            className="w-full border rounded-[8px] px-2.5 py-1.5 text-[11.5px] focus:outline-none focus:border-[var(--erp-primary)]"
+          />
+        </div>
+      )}
+      <nav ref={navRef} className="flex-1 overflow-y-auto pb-4 px-2.5 space-y-0.5" data-sidebar-filter={moduleFilter.trim().toLowerCase() || undefined}>
         {isInactiveUser && (
           <div className="p-3 m-1 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 space-y-1">
             <div className="text-[11px] font-black uppercase">Account Inactive</div>
@@ -473,6 +809,78 @@ export default function Sidebar({
 
         {!isInactiveUser && !isMinimalSelfService && (
           <>
+            {/* ─── PINNED FAVORITES & RECENTS (gated by SIDEBAR_FAVORITES_ACCESS) ─── */}
+            {canPersonalize && !isCollapsed && (
+              <div className="mb-2 pb-2 border-b space-y-1.5" style={{ borderColor: 'var(--erp-border)' }}>
+                <div className="flex items-center justify-between px-2.5 pt-0.5">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.08em]" style={{ color: 'var(--erp-text-muted)' }}>
+                    <Star className="w-3 h-3 text-amber-500" /> Pinned
+                  </span>
+                  <button
+                    type="button"
+                    onClick={togglePinCurrent}
+                    title={isCurrentPinned ? 'Unpin current screen' : 'Pin current screen to top'}
+                    style={{
+                      color: isCurrentPinned ? '#d97706' : 'var(--erp-text-muted)',
+                      backgroundColor: isCurrentPinned ? 'var(--erp-warning-soft)' : 'transparent',
+                    }}
+                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold hover:bg-[var(--erp-surface-muted)] transition-colors"
+                  >
+                    <Star className={`w-2.5 h-2.5 ${isCurrentPinned ? 'fill-amber-500' : ''}`} />
+                    {isCurrentPinned ? 'Pinned' : 'Pin page'}
+                  </button>
+                </div>
+
+                {pinnedTabs.length > 0 && (
+                  <div className="flex flex-wrap gap-1 px-2">
+                    {pinnedTabs.map((tid) => (
+                      <span
+                        key={tid}
+                        style={{
+                          backgroundColor: activeTab === tid ? 'var(--erp-primary-soft)' : 'var(--erp-surface-muted)',
+                          color: activeTab === tid ? 'var(--erp-primary-text)' : 'var(--erp-text)',
+                        }}
+                        className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-[10.5px] font-semibold"
+                      >
+                        <button type="button" onClick={() => handleItemClick(tid)} className="truncate max-w-[110px]">
+                          {formatTabName(tid)}
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Unpin ${formatTabName(tid)}`}
+                          onClick={() => {
+                            const next = pinnedTabs.filter((x) => x !== tid);
+                            setPinnedTabs(next);
+                            try { localStorage.setItem(favStorageKey, JSON.stringify(next)); } catch {}
+                          }}
+                          className="opacity-60 hover:opacity-100"
+                        >
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {recentTabs.filter((t) => t !== activeTab).length > 0 && (
+                  <div className="px-2 pt-0.5 flex flex-wrap items-center gap-1">
+                    <Clock className="w-2.5 h-2.5 shrink-0 mr-0.5" style={{ color: 'var(--erp-text-muted)' }} />
+                    {recentTabs.filter((t) => t !== activeTab).slice(0, 4).map((tid) => (
+                      <button
+                        key={tid}
+                        type="button"
+                        onClick={() => handleItemClick(tid)}
+                        style={{ color: 'var(--erp-text-muted)' }}
+                        className="text-[10px] font-medium hover:text-[var(--erp-primary)] hover:underline truncate max-w-[82px]"
+                      >
+                        {formatTabName(tid)}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* ─── TOP ITEM: DASHBOARDS ─────────────────────────────── */}
             {(isAdmin || canAccessTab('main') || canAccessTab('import_dashboard')) && (
               <button
@@ -483,7 +891,7 @@ export default function Sidebar({
                 <div className="flex items-center space-x-3 min-w-0">
                   <Home className={iconClass(activeTab === 'main')} />
                   {!isCollapsed && (
-                    <span className="truncate tracking-wide uppercase text-[11.5px]">DASHBOARDS</span>
+                    <span className="truncate tracking-wide text-[12px]">Dashboards</span>
                   )}
                 </div>
               </button>
@@ -494,8 +902,8 @@ export default function Sidebar({
               visibleExportSections.length > 0 ||
               visibleTransactionItems.length > 0 ||
               visibleAccountsSections.length > 0) && (
-              <div className="space-y-0.5">
-                <SectionDivider label="TRANSACTION" isCollapsed={isCollapsed} />
+              <div className="space-y-0.5" data-group-collapsed={!isCollapsed && !moduleFilter.trim() && openGroups.TRANSACTION === false ? 'true' : 'false'}>
+                <SectionDivider label="TRANSACTION" isCollapsed={isCollapsed} collapsible open={openGroups.TRANSACTION !== false || Boolean(moduleFilter.trim())} onToggle={() => toggleGroup('TRANSACTION')} />
 
                 {/* IMPORT > */}
                 {visibleImportSections.length > 0 && (
@@ -507,7 +915,7 @@ export default function Sidebar({
                     >
                       <div className="flex items-center space-x-3 min-w-0">
                         <ShoppingCart className={iconClass(isImportActive || openDropdowns.import)} />
-                        {!isCollapsed && <span className="truncate tracking-wide uppercase text-[11.5px]">IMPORT</span>}
+                        {!isCollapsed && <span className="truncate tracking-wide text-[12px]">Import Ops</span>}
                       </div>
                       {!isCollapsed && (
                         openDropdowns.import ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -583,7 +991,7 @@ export default function Sidebar({
                     >
                       <div className="flex items-center space-x-3 min-w-0">
                         <FileText className={iconClass(isExportActive || openDropdowns.export)} />
-                        {!isCollapsed && <span className="truncate tracking-wide uppercase text-[11.5px]">EXPORT</span>}
+                        {!isCollapsed && <span className="truncate tracking-wide text-[12px]">Export Ops</span>}
                       </div>
                       {!isCollapsed && (
                         openDropdowns.export ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -662,18 +1070,10 @@ export default function Sidebar({
                         >
                           $=
                         </span>
-                        {!isCollapsed && <span className="truncate tracking-wide uppercase text-[11.5px]">TRANSACTIONS</span>}
+                        {!isCollapsed && <span className="truncate tracking-wide text-[12px]">Transactions</span>}
                       </div>
                       {!isCollapsed && (
-                        <div className="flex items-center space-x-1.5 shrink-0">
-                          <span
-                            style={{ backgroundColor: 'var(--erp-badge-bg)', color: 'var(--erp-badge-text)' }}
-                            className="w-4 h-4 rounded-full text-[10px] font-bold flex items-center justify-center"
-                          >
-                            1
-                          </span>
-                          {openDropdowns.transactions ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />}
-                        </div>
+                        openDropdowns.transactions ? <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                       )}
                     </button>
                     {!isCollapsed && openDropdowns.transactions && (
@@ -718,7 +1118,7 @@ export default function Sidebar({
                     >
                       <div className="flex items-center space-x-3 min-w-0">
                         <FileSpreadsheet className={iconClass(activeTab === 'accounts' || openDropdowns.accounts)} />
-                        {!isCollapsed && <span className="truncate tracking-wide uppercase text-[11.5px]">ACCOUNTS</span>}
+                        {!isCollapsed && <span className="truncate tracking-wide text-[12px]">Accounts</span>}
                       </div>
                       {!isCollapsed && (
                         openDropdowns.accounts ? <ChevronDown className="w-3.5 h-3.5 text-slate-400" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
@@ -771,10 +1171,10 @@ export default function Sidebar({
 
             {/* ─── SECTION: REPORTS ─────────────────────────────────── */}
             {showReportsSection && (
-              <div className="space-y-0.5">
-                <SectionDivider label="REPORTS" isCollapsed={isCollapsed} />
+              <div className="space-y-0.5" data-group-collapsed={!isCollapsed && !moduleFilter.trim() && openGroups.REPORTS !== true ? 'true' : 'false'}>
+                <SectionDivider label="REPORTS" isCollapsed={isCollapsed} collapsible open={Boolean(openGroups.REPORTS || moduleFilter.trim())} onToggle={() => toggleGroup('REPORTS')} />
 
-                {(isAdmin || canAccessTab('reports')) && (
+                {isModuleEnabled('reports') && (isAdmin || canAccessTab('reports')) && (
                   <div>
                     <button
                       onClick={(e) => {
@@ -813,7 +1213,7 @@ export default function Sidebar({
                   </div>
                 )}
 
-                {(isAdmin || canAccessTab('visits')) && (
+                {isModuleEnabled('visits') && (isAdmin || canAccessTab('visits')) && (
                   <button
                     onClick={() => handleItemClick('visits')}
                     title={isCollapsed ? 'VISITS' : undefined}
@@ -826,7 +1226,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('driver_entry')) && (
+                {isModuleEnabled('driver_entry') && (isAdmin || canAccessTab('driver_entry')) && (
                   <button
                     onClick={() => handleItemClick('driver_entry')}
                     title={isCollapsed ? 'DRIVER ENTRY' : undefined}
@@ -843,8 +1243,8 @@ export default function Sidebar({
 
             {/* ─── SECTION: HR MANAGEMENT ───────────────────────────── */}
             {showHrSection && (
-              <div className="space-y-0.5">
-                <SectionDivider label="HR MANAGEMENT" isCollapsed={isCollapsed} />
+              <div className="space-y-0.5" data-group-collapsed={!isCollapsed && !moduleFilter.trim() && openGroups.HR !== true ? 'true' : 'false'}>
+                <SectionDivider label="HR MANAGEMENT" isCollapsed={isCollapsed} collapsible open={Boolean(openGroups.HR || moduleFilter.trim())} onToggle={() => toggleGroup('HR')} />
 
                 {(isAdmin || canAccessTab('hr_dashboard')) && (
                   <button
@@ -888,6 +1288,7 @@ export default function Sidebar({
                           <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'employees' ? 'bg-[#0284C7]' : 'bg-slate-400'}`} />
                           <span className="truncate uppercase">EMPLOYEE DIRECTORY</span>
                         </button>
+                        {isModuleEnabled('performance') && (
                         <button
                           onClick={() => handleItemClick('performance')}
                           className={`w-full flex items-center space-x-2 px-2.5 py-1.5 rounded-md text-[11px] font-semibold ${
@@ -897,6 +1298,8 @@ export default function Sidebar({
                           <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'performance' ? 'bg-[#0284C7]' : 'bg-slate-400'}`} />
                           <span className="truncate uppercase">PERFORMANCE &amp; OKRS</span>
                         </button>
+                        )}
+                        {isModuleEnabled('recruitment') && (
                         <button
                           onClick={() => handleItemClick('recruitment')}
                           className={`w-full flex items-center space-x-2 px-2.5 py-1.5 rounded-md text-[11px] font-semibold ${
@@ -906,6 +1309,7 @@ export default function Sidebar({
                           <span className={`w-1.5 h-1.5 rounded-full ${activeTab === 'recruitment' ? 'bg-[#0284C7]' : 'bg-slate-400'}`} />
                           <span className="truncate uppercase">RECRUITMENT</span>
                         </button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -925,7 +1329,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('payroll')) && (
+                {isModuleEnabled('payroll') && (isAdmin || canAccessTab('payroll')) && (
                   <button
                     onClick={() => handleItemClick('payroll')}
                     title={isCollapsed ? 'PAYROLL' : undefined}
@@ -939,7 +1343,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('assets')) && (
+                {isModuleEnabled('assets') && (isAdmin || canAccessTab('assets')) && (
                   <button
                     onClick={() => handleItemClick('assets')}
                     title={isCollapsed ? 'ASSETS' : undefined}
@@ -957,10 +1361,10 @@ export default function Sidebar({
 
             {/* ─── SECTION: TASK MANAGEMENT ─────────────────────────── */}
             {showTaskSection && (
-              <div className="space-y-0.5">
-                <SectionDivider label="TASK MANAGEMENT" isCollapsed={isCollapsed} />
+              <div className="space-y-0.5" data-group-collapsed={!isCollapsed && !moduleFilter.trim() && openGroups.TASK !== true ? 'true' : 'false'}>
+                <SectionDivider label="TASK MANAGEMENT" isCollapsed={isCollapsed} collapsible open={Boolean(openGroups.TASK || moduleFilter.trim())} onToggle={() => toggleGroup('TASK')} />
 
-                {(isAdmin || canAccessTab('todo')) && (
+                {isModuleEnabled('workspace') && (isAdmin || canAccessTab('todo')) && (
                   <button
                     onClick={() => handleItemClick('todo')}
                     title={isCollapsed ? 'TODO DASHBOARD' : undefined}
@@ -973,7 +1377,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('my_day')) && (
+                {isModuleEnabled('workspace') && (isAdmin || canAccessTab('my_day')) && (
                   <button
                     onClick={() => handleItemClick('my_day')}
                     title={isCollapsed ? 'MY DAY' : undefined}
@@ -986,7 +1390,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('next_7_days')) && (
+                {isModuleEnabled('workspace') && (isAdmin || canAccessTab('next_7_days')) && (
                   <button
                     onClick={() => handleItemClick('next_7_days')}
                     title={isCollapsed ? 'NEXT 7 DAYS' : undefined}
@@ -999,7 +1403,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('workspace')) && (
+                {isModuleEnabled('workspace') && (isAdmin || canAccessTab('workspace')) && (
                   <div>
                     <button
                       onClick={() => handleItemClick('workspace')}
@@ -1015,15 +1419,15 @@ export default function Sidebar({
                   </div>
                 )}
 
-                {(isAdmin || canAccessTab('calendar')) && (
+                {isModuleEnabled('calendar') && (isAdmin || canAccessTab('calendar')) && (
                   <button
                     onClick={() => handleItemClick('calendar')}
-                    title={isCollapsed ? 'MY CALENDER' : undefined}
+                    title={isCollapsed ? 'MY CALENDAR' : undefined}
                     className={navItemClass(activeTab === 'calendar')}
                   >
                     <div className="flex items-center space-x-3 min-w-0">
                       <Calendar className={iconClass(activeTab === 'calendar')} />
-                      {!isCollapsed && <span className="truncate tracking-wide uppercase text-[11.5px]">MY CALENDER</span>}
+                      {!isCollapsed && <span className="truncate tracking-wide uppercase text-[11.5px]">MY CALENDAR</span>}
                     </div>
                   </button>
                 )}
@@ -1032,10 +1436,10 @@ export default function Sidebar({
 
             {/* ─── SECTION: MASTER ──────────────────────────────────── */}
             {showMasterSection && (
-              <div className="space-y-0.5">
-                <SectionDivider label="MASTER" isCollapsed={isCollapsed} />
+              <div className="space-y-0.5" data-group-collapsed={!isCollapsed && !moduleFilter.trim() && openGroups.MASTER !== true ? 'true' : 'false'}>
+                <SectionDivider label="MASTER" isCollapsed={isCollapsed} collapsible open={Boolean(openGroups.MASTER || moduleFilter.trim())} onToggle={() => toggleGroup('MASTER')} />
 
-                {(isAdmin || canAccessTab('buyers')) && (
+                {isModuleEnabled('partners') && (isAdmin || canAccessTab('buyers')) && (
                   <button
                     onClick={() => handleItemClick('buyers')}
                     title={isCollapsed ? 'BUYERS' : undefined}
@@ -1048,7 +1452,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('suppliers')) && (
+                {isModuleEnabled('partners') && (isAdmin || canAccessTab('suppliers')) && (
                   <button
                     onClick={() => handleItemClick('suppliers')}
                     title={isCollapsed ? 'SUPPLIERS' : undefined}
@@ -1061,7 +1465,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('brokers')) && (
+                {isModuleEnabled('partners') && (isAdmin || canAccessTab('brokers')) && (
                   <button
                     onClick={() => handleItemClick('brokers')}
                     title={isCollapsed ? 'BROKERS' : undefined}
@@ -1074,7 +1478,7 @@ export default function Sidebar({
                   </button>
                 )}
 
-                {(isAdmin || canAccessTab('products')) && (
+                {isModuleEnabled('products') && (isAdmin || canAccessTab('products')) && (
                   <div>
                     <button
                       onClick={(e) => {
@@ -1156,8 +1560,8 @@ export default function Sidebar({
 
             {/* ─── SECTION: USER MANAGEMENT ─────────────────────────── */}
             {showUserMgmtSection && (
-              <div className="space-y-0.5 pb-2">
-                <SectionDivider label="USER MANAGEMENT" isCollapsed={isCollapsed} />
+              <div className="space-y-0.5 pb-2" data-group-collapsed={!isCollapsed && !moduleFilter.trim() && openGroups.USER_MGMT !== true ? 'true' : 'false'}>
+                <SectionDivider label="USER MANAGEMENT" isCollapsed={isCollapsed} collapsible open={Boolean(openGroups.USER_MGMT || moduleFilter.trim())} onToggle={() => toggleGroup('USER_MGMT')} />
 
                 <div>
                   <button
@@ -1228,27 +1632,209 @@ export default function Sidebar({
             )}
           </>
         )}
+
+        {/* ─── PUBLISHED LOW-CODE CUSTOM APPS (Visible to Authorized Business Users) ─── */}
+        {!isInactiveUser && Array.isArray(publishedApps) && publishedApps.length > 0 && (
+          <div className="space-y-0.5 pt-1">
+            {Object.entries(
+              publishedApps.reduce((acc, app) => {
+                const grp = String(app.sidebar_group || 'CUSTOM APPS').toUpperCase();
+                if (!acc[grp]) acc[grp] = [];
+                acc[grp].push(app);
+                return acc;
+              }, {})
+            ).map(([grpLabel, apps]) => (
+              <div key={grpLabel} className="space-y-0.5">
+                <SectionDivider label={grpLabel} isCollapsed={isCollapsed} />
+                {apps.map((app) => {
+                  const tabId = `custom_app:${app.entity_key}`;
+                  const isActive = activeTab === tabId;
+                  return (
+                    <button
+                      key={app.entity_key}
+                      type="button"
+                      onClick={() => handleItemClick(tabId, null)}
+                      title={isCollapsed ? app.label : app.description || app.label}
+                      className={navItemClass(isActive)}
+                    >
+                      <div className="flex items-center space-x-3 min-w-0">
+                        <Blocks className={iconClass(isActive)} />
+                        {!isCollapsed && (
+                          <span className="truncate tracking-wide uppercase text-[11.5px]">
+                            {app.label}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+        )}
       </nav>
 
-      {/* ─── 3. COMPACT FOOTER ─────────────────────────────────────── */}
-      {!isCollapsed && (
+      {/* ─── 3. CLEAN MINIMAL FOOTER (Dev Tools hidden unless Dev Mode is ON) ─── */}
+      {isCollapsed ? (
         <div
           style={{ borderColor: 'var(--erp-border)' }}
-          className="px-3 py-2.5 border-t bg-slate-50/60 space-y-1.5 shrink-0"
+          className="px-2 py-2.5 border-t bg-slate-50/40 flex flex-col items-center space-y-1.5 shrink-0"
         >
-          {!isAdmin && (
-            <div className="px-2.5 py-1 bg-sky-50 border border-sky-200 rounded-md text-[10px] text-sky-900 font-bold flex items-center justify-between">
-              <span>ROLE: {normalizedRole}</span>
-              <span className="uppercase text-[9px] bg-sky-200/70 px-1.5 py-0.5 rounded font-mono">Scoped</span>
+          {canDev && devMode && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleItemClick('builder', null)}
+                title="Low-Code App Builder (Dev Mode)"
+                className={`p-2 rounded-lg transition-all ${
+                  activeTab === 'builder' ? 'text-white shadow-sm' : 'text-violet-600 hover:bg-violet-50'
+                }`}
+                style={activeTab === 'builder' ? { backgroundColor: '#7c3aed' } : undefined}
+              >
+                <Blocks className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => handleItemClick('docs', null)}
+                title="Docs & SOPs (Dev Mode)"
+                className={`p-2 rounded-lg transition-all ${
+                  activeTab === 'docs' ? 'text-white shadow-sm' : 'text-sky-600 hover:bg-sky-50'
+                }`}
+                style={activeTab === 'docs' ? { backgroundColor: 'var(--erp-primary)' } : undefined}
+              >
+                <BookOpen className="w-4 h-4" />
+              </button>
+            </>
+          )}
+          {(isAdmin || hasPermission('ROLES_EDIT')) && (
+            <button
+              type="button"
+              onClick={() => handleItemClick('settings_studio', null)}
+              title="Settings Studio"
+              className={`p-2 rounded-lg transition-all ${
+                activeTab === 'settings_studio' ? 'text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'
+              }`}
+              style={activeTab === 'settings_studio' ? { backgroundColor: 'var(--erp-primary)' } : undefined}
+            >
+              <Palette className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+      ) : (
+        <div
+          style={{ borderColor: 'var(--erp-border)' }}
+          className="px-3 py-2.5 border-t bg-slate-50/40 space-y-1.5 shrink-0"
+        >
+          {canDev && devMode && (
+            <div className="p-1.5 rounded-xl bg-violet-50/60 border border-violet-200/70 space-y-0.5 mb-1">
+              <div className="flex items-center justify-between px-2 py-0.5">
+                <span className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-violet-700">
+                  Dev Mode
+                </span>
+                <span className="w-1.5 h-1.5 rounded-full bg-violet-500 animate-pulse" />
+              </div>
+              <button
+                type="button"
+                onClick={() => handleItemClick('builder', null)}
+                className={`w-full flex items-center space-x-2.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                  activeTab === 'builder'
+                    ? 'bg-violet-600 text-white shadow-xs'
+                    : 'text-violet-900 hover:bg-violet-100/80'
+                }`}
+              >
+                <Blocks className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Low-Code Builder</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleItemClick('docs', null)}
+                className={`w-full flex items-center space-x-2.5 px-2.5 py-1.5 rounded-lg text-[11px] font-bold transition-all ${
+                  activeTab === 'docs'
+                    ? 'text-white shadow-xs'
+                    : 'text-slate-700 hover:bg-violet-100/60'
+                }`}
+                style={activeTab === 'docs' ? { backgroundColor: 'var(--erp-primary)' } : undefined}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">Docs &amp; SOPs</span>
+              </button>
             </div>
           )}
-          <div className="flex items-center justify-between text-[10.5px] text-slate-500 font-medium">
-            <span className="font-semibold text-slate-600">Soliexlifesciences</span>
-            <span className="flex items-center space-x-1.5" style={{ color: 'var(--erp-primary)' }}>
-              <span className="w-1.5 h-1.5 rounded-full bg-sky-500 animate-pulse" />
-              <span className="font-bold text-[10px]">ISO 22000</span>
+
+          {(isAdmin || hasPermission('ROLES_EDIT')) && (
+            <button
+              type="button"
+              onClick={() => handleItemClick('settings_studio', null)}
+              className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-lg text-[11px] font-bold tracking-wide transition-all ${
+                activeTab === 'settings_studio'
+                  ? 'text-white shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100'
+              }`}
+              style={activeTab === 'settings_studio' ? { backgroundColor: 'var(--erp-primary)' } : undefined}
+            >
+              <Palette className="w-3.5 h-3.5 shrink-0" />
+              <span className="truncate">Settings Studio</span>
+            </button>
+          )}
+
+          <div className="flex items-center justify-between px-1 pt-0.5 text-[10px] text-slate-400 font-medium">
+            <span className="truncate">{isAdmin ? 'Admin Access' : normalizedRole}</span>
+            <span className="flex items-center space-x-1.5">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 erp-live-dot" />
+              <span>Live</span>
             </span>
           </div>
+        </div>
+      )}
+
+      {/* Interactive Floating Flyout Menu (ONLY when collapsed to icon rail) */}
+      {isCollapsed && hoverTip && (
+        <div
+          role="tooltip"
+          onMouseEnter={cancelHideTip}
+          onMouseLeave={scheduleHideTip}
+          style={{
+            top: `${hoverTip.top}px`,
+            left: `${hoverTip.left}px`,
+            backgroundColor: 'var(--erp-surface-raised)',
+            borderColor: 'var(--erp-border-strong)',
+            boxShadow: '0 16px 40px rgba(15, 23, 42, 0.22)',
+          }}
+          className="fixed z-[160] w-64 rounded-[12px] border p-3 pointer-events-auto space-y-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[12.5px] font-bold" style={{ color: 'var(--erp-text)' }}>
+              {hoverTip.title}
+            </span>
+            <span
+              style={{ backgroundColor: 'var(--erp-primary-soft)', color: 'var(--erp-primary-text)' }}
+              className="px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase tracking-wider shrink-0"
+            >
+              {hoverTip.group}
+            </span>
+          </div>
+          <p className="text-[11px] leading-relaxed" style={{ color: 'var(--erp-text-muted)' }}>
+            {hoverTip.desc}
+          </p>
+          {hoverTip.links && hoverTip.links.length > 0 && (
+            <div className="pt-2 border-t flex flex-col gap-0.5" style={{ borderColor: 'var(--erp-border)' }}>
+              {hoverTip.links.map((lk) => (
+                <button
+                  key={`${lk.tab}-${lk.subTab || 'root'}`}
+                  type="button"
+                  onClick={() => {
+                    handleItemClick(lk.tab, lk.subTab || null);
+                    setHoverTip(null);
+                  }}
+                  style={{ color: 'var(--erp-primary-text)' }}
+                  className="w-full flex items-center justify-between px-2 py-1.5 rounded-[7px] text-[11.5px] font-semibold hover:bg-[var(--erp-primary-soft)] transition-colors text-left"
+                >
+                  <span>{lk.label}</span>
+                  <ChevronRight className="w-3 h-3 opacity-70" />
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </aside>

@@ -487,11 +487,12 @@ def submit_exit_request(data: dict, current_user: Dict[str, Any] = Depends(get_c
     return ApiResponse(message="Resignation initiated and logged for review", data=data)
 
 @router.post("/exits/{id}/withdraw")
-def withdraw_exit(id: str):
+def withdraw_exit(id: str, current_user: dict = Depends(get_current_user)):
     from ....core.database import db_manager
     existing = db_manager.execute_one("SELECT * FROM employee_exits WHERE id = ?", [id])
     if not existing:
         raise HTTPException(status_code=404, detail="Exit record not found")
+    assert_self_or_permissions(current_user, existing.get("employee_id"), "EMPLOYEES_EDIT", "HRDASHBOARDS_ACCESS")
     if existing.get("status") == "SETTLED":
         raise HTTPException(status_code=400, detail="Cannot withdraw a finalized settlement.")
     db_manager.execute_write("UPDATE employee_exits SET status = 'WITHDRAWN' WHERE id = ?", [id])

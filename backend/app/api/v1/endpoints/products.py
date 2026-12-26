@@ -63,7 +63,7 @@ def update_product(id: str, product_in: ProductUpdate):
         data=ProductResponse(**updated)
     )
 
-@router.delete("/{id}", response_model=ApiResponse[dict], dependencies=[Depends(require_permissions("PRODUCTS_EDIT", "COMMON_MASTERS_ACCESS"))])
+@router.delete("/{id}", response_model=ApiResponse[dict], dependencies=[Depends(require_permissions("PRODUCTS_EDIT", "ROLES_EDIT"))])
 def delete_product(id: str):
     existing = repo.get_by_id(id)
     if not existing:

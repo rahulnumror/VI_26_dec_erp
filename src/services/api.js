@@ -46,6 +46,7 @@ class ApiService {
       const response = await fetch(url, options);
       if (!response.ok) {
         const errorData = await response.json().catch(() => null);
+        this.lastError = errorData?.detail || errorData?.message || `HTTP ${response.status}`;
         if (response.status === 401 && !path.startsWith('/auth/login')) {
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new Event('soilex:unauthorized'));
@@ -54,10 +55,12 @@ class ApiService {
         console.warn(`[API ${method}] ${path} — ${response.status}`, errorData);
         return null;
       }
+      this.lastError = null;
       const json = await response.json();
       // Unwrap standard envelope
       return json.data !== undefined ? json.data : json;
     } catch (err) {
+      this.lastError = err?.message || 'Backend offline or unreachable';
       console.warn(`[API ${method}] ${path} — Backend offline or unreachable`, err.message);
       return null;
     }
@@ -83,14 +86,65 @@ class ApiService {
   async switchUser(email) {
     return this._request('POST', '/auth/switch', { email });
   }
+  async changePassword(currentPassword, newPassword) {
+    return this._request('POST', '/auth/change-password', { current_password: currentPassword, new_password: newPassword });
+  }
+  async adminResetPassword(payload) {
+    return this._request('POST', '/auth/admin/reset-password', payload);
+  }
 
   // ──────────────────── Dashboard ────────────────────
-  async getDashboardSummary() {
-    return this._request('GET', '/dashboard/executive-summary');
+  async getDashboardSummary(startDate = null, endDate = null) {
+    const params = [];
+    if (startDate) params.push(`start_date=${encodeURIComponent(startDate)}`);
+    if (endDate) params.push(`end_date=${encodeURIComponent(endDate)}`);
+    const qs = params.length ? `?${params.join('&')}` : '';
+    return this._request('GET', `/dashboard/executive-summary${qs}`);
   }
 
   async getPresentationCharts() {
     return this._request('GET', '/dashboard/presentation-charts');
+  }
+
+  async getDashboardBusinessInsights(startDate = null, endDate = null) {
+    const params = [];
+    if (startDate) params.push(`start_date=${encodeURIComponent(startDate)}`);
+    if (endDate) params.push(`end_date=${encodeURIComponent(endDate)}`);
+    const qs = params.length ? `?${params.join('&')}` : '';
+    return this._request('GET', `/dashboard/business-insights${qs}`);
+  }
+
+  // ──────────────────── Workspace UX & Approvals ────────────────────
+  async getApprovalInbox() {
+    return this._request('GET', '/workspace-ux/approval-inbox');
+  }
+
+  async takeApprovalAction(payload) {
+    return this._request('POST', '/workspace-ux/approval-inbox/action', payload);
+  }
+
+  async getRecordActivity(entityType, entityId) {
+    return this._request('GET', `/workspace-ux/activity/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`);
+  }
+
+  async postRecordActivity(payload) {
+    return this._request('POST', '/workspace-ux/activity', payload);
+  }
+
+  async getRecordPreview(entityType, entityId) {
+    return this._request('GET', `/workspace-ux/record-preview/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`);
+  }
+
+  async getOnboardingStatus() {
+    return this._request('GET', '/workspace-ux/onboarding-status');
+  }
+
+  async getImportDashboardSummary(category = null, year = null) {
+    const params = [];
+    if (category && category !== 'ALL') params.push(`category=${encodeURIComponent(category)}`);
+    if (year && year !== 'ALL') params.push(`year=${encodeURIComponent(year)}`);
+    const qs = params.length ? `?${params.join('&')}` : '';
+    return this._request('GET', `/dashboard/import-summary${qs}`);
   }
 
   // ──────────────────── Products ────────────────────
@@ -245,7 +299,8 @@ class ApiService {
         });
       }
       if (!res.ok) {
-        throw new Error(`Download response status: ${res.status}`);
+        const errBody = await res.json().catch(() => null);
+        throw new Error(errBody?.detail || errBody?.message || `Download failed (HTTP ${res.status})`);
       }
       const blob = await res.blob();
       const url = window.URL.createObjectURL(blob);
@@ -257,33 +312,9 @@ class ApiService {
       window.URL.revokeObjectURL(url);
       document.body.removeChild(a);
       return true;
-    } catch {
-      // Zero-failure fallback: Generate compliant 11-column ACH banking CSV client-side
-      const todayDate = new Date().toISOString().split('T')[0];
-      const batchRef = `SOILEX-ACH-${(id || 'CURRENT').replace(/\s+/g, '_')}`;
-      const fallbackRows = [
-        ['SLX-E01', 'Vũ Thị Hoan', 'Sales & Export', 'Hanoi HQ', 'Vietcombank Hanoi', '0011002345678', 'BFTVVNVX', 'USD', '2442.81', todayDate, batchRef],
-        ['SLX-E02', 'Rajesh Sharma', 'Quality Assurance', 'Kochi Terminal', 'State Bank of India (Kochi)', '30198421098', 'SBIN0004123', 'USD', '2580.00', todayDate, batchRef],
-        ['SLX-E03', 'Nguyễn Văn Hùng', 'Operations & Supply', 'Hai Phong Hub', 'Techcombank Hai Phong', '1903348190123', 'TCBVVNVX', 'USD', '1930.00', todayDate, batchRef],
-        ['SLX-E04', 'Priya Nair', 'Human Resources', 'Kochi Terminal', 'State Bank of India (Kochi)', '30198421099', 'SBIN0004123', 'USD', '1950.00', todayDate, batchRef],
-        ['SLX-E05', 'Trần Quốc Bảo', 'Finance & Accounts', 'Hanoi HQ', 'Vietcombank Hanoi', '0011002345679', 'BFTVVNVX', 'USD', '2490.00', todayDate, batchRef],
-      ];
-      const headersList = [
-        'Employee Code', 'Staff Name', 'Department', 'Facility Branch',
-        'Bank Partner', 'Account Number', 'Routing / IFSC', 'Currency',
-        'Net Disbursed Amount', 'Payment Value Date', 'Batch Transaction Ref'
-      ];
-      const csvStr = [headersList.join(','), ...fallbackRows.map(r => r.map(c => `"${c}"`).join(','))].join('\n');
-      const blob = new Blob([csvStr], { type: 'text/csv;charset=utf-8;' });
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      return true;
+    } catch (err) {
+      console.error('[API] Bank transfer file download failed:', err);
+      return false;
     }
   }
 
@@ -375,7 +406,7 @@ class ApiService {
     return this._request('DELETE', `/admin/users/${id}`);
   }
 
-  async bulkImportUsers(csvText, defaultPassword = 'ivicl@123') {
+  async bulkImportUsers(csvText, defaultPassword = '') {
     return this._requestWithDetail('POST', '/admin/users/bulk-import', {
       csv_text: csvText,
       default_password: defaultPassword,
@@ -1017,6 +1048,496 @@ class ApiService {
 
   async updatePaymentStatus(id, status) {
     return this._request('PATCH', `/accounts/payments/${id}/status?status=${encodeURIComponent(status)}`);
+  }
+
+  // ──────────────────── Currencies & Auto-Sync FX ────────────────────
+  async getCurrencies(includeInactive = false) {
+    return this._request('GET', `/currencies${includeInactive ? '?include_inactive=true' : ''}`);
+  }
+
+  async upsertCurrency(payload) {
+    return this._requestWithDetail('POST', '/currencies', payload);
+  }
+
+  async updateCurrency(code, payload) {
+    return this._requestWithDetail('PUT', `/currencies/${encodeURIComponent(code)}`, payload);
+  }
+
+  async getExchangeRates(limit = 100) {
+    return this._request('GET', `/currencies/rates?limit=${encodeURIComponent(limit)}`);
+  }
+
+  async setExchangeRate(payload) {
+    return this._requestWithDetail('POST', '/currencies/rates', payload);
+  }
+
+  async syncExchangeRates(baseCurrency = null) {
+    const qs = baseCurrency ? `?base_currency=${encodeURIComponent(baseCurrency)}` : '';
+    return this._requestWithDetail('POST', `/currencies/sync${qs}`);
+  }
+
+  // ──────────────────── Settings & Branding Studio ────────────────────
+  async getPublicBranding() {
+    return this._request('GET', '/studio/branding');
+  }
+
+  async getStudioSettings() {
+    return this._request('GET', '/studio/settings');
+  }
+
+  async updateStudioSettings(updates) {
+    return this._requestWithDetail('PUT', '/studio/settings', { updates });
+  }
+
+  async uploadBrandingAsset(kind, file) {
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const headers = {};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const res = await fetch(`${this.baseUrl}/studio/upload/${encodeURIComponent(kind)}`, {
+        method: 'POST',
+        headers,
+        body: formData,
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) {
+        return { ok: false, error: json?.detail || json?.message || `HTTP ${res.status}` };
+      }
+      return { ok: true, data: json?.data ?? json };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Upload failed' };
+    }
+  }
+
+  async getNextDocumentNumber(docType) {
+    return this._request('GET', `/studio/next-number/${encodeURIComponent(docType)}`);
+  }
+
+  // ──────────────────── Real Downloadable PDFs (ReportLab) ────────────────────
+  async downloadPdf(path, fallbackFilename = 'document.pdf') {
+    try {
+      const headers = {};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const res = await fetch(`${this.baseUrl}${path}`, { headers });
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => null);
+        return { ok: false, error: errBody?.detail || `PDF failed (HTTP ${res.status})` };
+      }
+      const disp = res.headers.get('Content-Disposition') || '';
+      const match = disp.match(/filename="?([^"]+)"?/i);
+      const filename = match ? match[1] : fallbackFilename;
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      return { ok: true, filename };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'PDF download failed' };
+    }
+  }
+
+  // ── Procurement Extras: Supplier PIs & Production Plans ──
+  async getSupplierPIs() {
+    const res = await this._request('GET', '/procurement/supplier-pis');
+    return Array.isArray(res) ? res : [];
+  }
+  async createSupplierPI(payload) {
+    return (await this._request('POST', '/procurement/supplier-pis', payload)) || null;
+  }
+  async updateSupplierPI(id, payload) {
+    return (await this._request('PATCH', `/procurement/supplier-pis/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteSupplierPI(id) {
+    const res = await this._request('DELETE', `/procurement/supplier-pis/${encodeURIComponent(id)}`);
+    return Boolean(res);
+  }
+  async getProductionPlans() {
+    const res = await this._request('GET', '/procurement/production-plans');
+    return Array.isArray(res) ? res : [];
+  }
+  async createProductionPlan(payload) {
+    return (await this._request('POST', '/procurement/production-plans', payload)) || null;
+  }
+  async updateProductionPlan(id, payload) {
+    return (await this._request('PATCH', `/procurement/production-plans/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteProductionPlan(id) {
+    const res = await this._request('DELETE', `/procurement/production-plans/${encodeURIComponent(id)}`);
+    return Boolean(res);
+  }
+
+  // ── Operations Extras: Loading Slips & Driver Entries ──
+  async getLoadingSlips(search = '') {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    const res = await this._request('GET', `/operations/loading-slips${qs}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async createLoadingSlip(payload) {
+    return (await this._request('POST', '/operations/loading-slips', payload)) || null;
+  }
+  async updateLoadingSlip(id, payload) {
+    return (await this._request('PUT', `/operations/loading-slips/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteLoadingSlip(id) {
+    const res = await this._request('DELETE', `/operations/loading-slips/${encodeURIComponent(id)}`);
+    return Boolean(res);
+  }
+  async getDriverEntries(status = 'ALL', search = '') {
+    const params = new URLSearchParams();
+    if (status && status !== 'ALL') params.set('status', status);
+    if (search) params.set('search', search);
+    const qs = params.toString() ? `?${params.toString()}` : '';
+    const res = await this._request('GET', `/operations/driver-entries${qs}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async createDriverEntry(payload) {
+    return (await this._request('POST', '/operations/driver-entries', payload)) || null;
+  }
+  async updateDriverEntry(id, payload) {
+    return (await this._request('PATCH', `/operations/driver-entries/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteDriverEntry(id) {
+    const res = await this._request('DELETE', `/operations/driver-entries/${encodeURIComponent(id)}`);
+    return Boolean(res);
+  }
+
+  // ── Reports Extras: Client Audits ──
+  async getClientAudits() {
+    const res = await this._request('GET', '/reports/client-audits');
+    return Array.isArray(res) ? res : [];
+  }
+  async createClientAudit(payload) {
+    return (await this._request('POST', '/reports/client-audits', payload)) || null;
+  }
+  async deleteClientAudit(id) {
+    const res = await this._request('DELETE', `/reports/client-audits/${encodeURIComponent(id)}`);
+    return Boolean(res);
+  }
+
+  // ── Generic Admin Master CRUD ──
+  async createAdminMaster(resource, payload) {
+    return (await this._request('POST', `/admin/${resource}`, payload)) || null;
+  }
+  async updateAdminMaster(resource, id, payload) {
+    return (await this._request('PUT', `/admin/${resource}/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteAdminMaster(resource, id) {
+    const res = await this._request('DELETE', `/admin/${resource}/${encodeURIComponent(id)}`);
+    return Boolean(res);
+  }
+
+  // ── Documentation & SOP Center ──
+  async getDocsList() {
+    const res = await this._request('GET', '/docs');
+    return res && typeof res === 'object' ? res : { sections: [], documents: [] };
+  }
+  async getDocContent(path) {
+    return (await this._request('GET', `/docs/content?path=${encodeURIComponent(path)}`)) || null;
+  }
+  async searchDocs(query) {
+    const res = await this._request('GET', `/docs/search?q=${encodeURIComponent(query)}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async downloadDoc(path, fallbackFilename = 'document.md') {
+    try {
+      const headers = {};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const res = await fetch(`${this.baseUrl}/docs/download?path=${encodeURIComponent(path)}`, { headers });
+      if (!res.ok) return { ok: false, error: `Download failed (HTTP ${res.status})` };
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fallbackFilename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Download failed' };
+    }
+  }
+  async getEnhancementPlans() {
+    const res = await this._request('GET', '/docs/enhancements');
+    return Array.isArray(res) ? res : [];
+  }
+  async createEnhancementPlan(payload) {
+    return this._request('POST', '/docs/enhancements', payload);
+  }
+  async updateEnhancementPlan(id, payload) {
+    return this._request('PATCH', `/docs/enhancements/${encodeURIComponent(id)}`, payload);
+  }
+  async deleteEnhancementPlan(id) {
+    return this._request('DELETE', `/docs/enhancements/${encodeURIComponent(id)}`);
+  }
+
+  // ── Global Search & Linked Document Map ──
+  async globalSearch(query) {
+    const res = await this._request('GET', `/search?q=${encodeURIComponent(query)}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async getLinkedDocs(entityType, entityId) {
+    const res = await this._request('GET', `/links?entity_type=${encodeURIComponent(entityType)}&entity_id=${encodeURIComponent(entityId)}`);
+    return Array.isArray(res) ? res : [];
+  }
+
+  // ── File Attachments ──
+  async listAttachments(entityType, entityId) {
+    const res = await this._request('GET', `/attachments?entity_type=${encodeURIComponent(entityType)}&entity_id=${encodeURIComponent(entityId)}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async uploadAttachment(entityType, entityId, file) {
+    try {
+      const formData = new FormData();
+      formData.append('entity_type', entityType);
+      formData.append('entity_id', entityId);
+      formData.append('file', file);
+      const headers = {};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const res = await fetch(`${this.baseUrl}/attachments`, { method: 'POST', headers, body: formData });
+      const json = await res.json().catch(() => null);
+      if (!res.ok) return { ok: false, error: json?.detail || `Upload failed (HTTP ${res.status})` };
+      return { ok: true, data: json?.data || json };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Upload failed' };
+    }
+  }
+  async downloadAttachment(id, fallbackFilename = 'attachment') {
+    try {
+      const headers = {};
+      if (this.token) headers['Authorization'] = `Bearer ${this.token}`;
+      const res = await fetch(`${this.baseUrl}/attachments/${encodeURIComponent(id)}/download`, { headers });
+      if (!res.ok) return { ok: false, error: `Download failed (HTTP ${res.status})` };
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fallbackFilename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      window.URL.revokeObjectURL(url);
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err?.message || 'Download failed' };
+    }
+  }
+  async deleteAttachment(id) {
+    const res = await this._request('DELETE', `/attachments/${encodeURIComponent(id)}`);
+    return Boolean(res);
+  }
+
+  // ── Phase 2: No-Code Platform Studio (Taxes, Custom Fields, Workflows) ──
+  async listTaxes(activeOnly = false) {
+    const res = await this._request('GET', `/platform/taxes${activeOnly ? '?active_only=true' : ''}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async createTax(payload) {
+    return (await this._request('POST', '/platform/taxes', payload)) || null;
+  }
+  async updateTax(id, payload) {
+    return (await this._request('PUT', `/platform/taxes/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteTax(id) {
+    return Boolean(await this._request('DELETE', `/platform/taxes/${encodeURIComponent(id)}`));
+  }
+  async calculateTax(payload) {
+    return (await this._request('POST', '/platform/taxes/calculate', payload)) || null;
+  }
+  async listCustomFields(entityType = '') {
+    const qs = entityType ? `?entity_type=${encodeURIComponent(entityType)}` : '';
+    const res = await this._request('GET', `/platform/custom-fields${qs}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async createCustomField(payload) {
+    return (await this._request('POST', '/platform/custom-fields', payload)) || null;
+  }
+  async updateCustomField(id, payload) {
+    return (await this._request('PUT', `/platform/custom-fields/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteCustomField(id) {
+    return Boolean(await this._request('DELETE', `/platform/custom-fields/${encodeURIComponent(id)}`));
+  }
+  async getCustomValues(entityType, entityId) {
+    const res = await this._request('GET', `/platform/custom-values/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`);
+    return res && typeof res === 'object' ? res : {};
+  }
+  async saveCustomValues(entityType, entityId, values) {
+    return (await this._request('PUT', `/platform/custom-values/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}`, values)) || null;
+  }
+  async listWorkflows(entityType = '') {
+    const qs = entityType ? `?entity_type=${encodeURIComponent(entityType)}` : '';
+    const res = await this._request('GET', `/platform/workflows${qs}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async createWorkflow(payload) {
+    return (await this._request('POST', '/platform/workflows', payload)) || null;
+  }
+  async updateWorkflow(id, payload) {
+    return (await this._request('PUT', `/platform/workflows/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteWorkflow(id) {
+    return Boolean(await this._request('DELETE', `/platform/workflows/${encodeURIComponent(id)}`));
+  }
+  async evaluateWorkflow(payload) {
+    return (await this._request('POST', '/platform/workflows/evaluate', payload)) || null;
+  }
+  async listPendingApprovals() {
+    const res = await this._request('GET', '/platform/pending-approvals');
+    return Array.isArray(res) ? res : [];
+  }
+
+  // ── Phase 3: Enterprise Financial & Trade Controls ──
+  async getPeriodLock() {
+    return (await this._request('GET', '/enterprise/period-lock')) || { lock_date: null, reason: '' };
+  }
+  async setPeriodLock(payload) {
+    return (await this._request('PUT', '/enterprise/period-lock', payload)) || null;
+  }
+  async computeFxGainLoss(payload) {
+    return (await this._request('POST', '/enterprise/fx-gain-loss', payload)) || null;
+  }
+  async getThreeWayMatch() {
+    const res = await this._request('GET', '/enterprise/three-way-match');
+    return Array.isArray(res) ? res : [];
+  }
+  async listLandedCosts() {
+    const res = await this._request('GET', '/enterprise/landed-costs');
+    return Array.isArray(res) ? res : [];
+  }
+  async createLandedCost(payload) {
+    return (await this._request('POST', '/enterprise/landed-costs', payload)) || null;
+  }
+  async deleteLandedCost(id) {
+    return Boolean(await this._request('DELETE', `/enterprise/landed-costs/${encodeURIComponent(id)}`));
+  }
+  async getShipmentMargin() {
+    return (await this._request('GET', '/enterprise/shipment-margin')) || { rows: [], baseCurrency: 'USD' };
+  }
+  async listBatches() {
+    const res = await this._request('GET', '/enterprise/batches');
+    return Array.isArray(res) ? res : [];
+  }
+  async createBatch(payload) {
+    return (await this._request('POST', '/enterprise/batches', payload)) || null;
+  }
+  async updateBatch(id, payload) {
+    return (await this._request('PATCH', `/enterprise/batches/${encodeURIComponent(id)}`, payload)) || null;
+  }
+  async deleteBatch(id) {
+    return Boolean(await this._request('DELETE', `/enterprise/batches/${encodeURIComponent(id)}`));
+  }
+  async listReconciliation() {
+    const res = await this._request('GET', '/enterprise/reconciliation');
+    return Array.isArray(res) ? res : [];
+  }
+  async importBankStatement(lines) {
+    return (await this._request('POST', '/enterprise/reconciliation/import', { lines })) || null;
+  }
+  async updateReconciliationMatch(id, payload) {
+    return (await this._request('PATCH', `/enterprise/reconciliation/${encodeURIComponent(id)}/match`, payload)) || null;
+  }
+  async deleteReconciliation(id) {
+    return Boolean(await this._request('DELETE', `/enterprise/reconciliation/${encodeURIComponent(id)}`));
+  }
+
+  // ── Low-Code Platform App Builder (Entities, Variants, Layouts, Workflows, Buttons, Revisions) ──
+  async listBuilderEntities(includeHidden = false) {
+    const res = await this._request('GET', `/builder/entities${includeHidden ? '?include_hidden=true' : ''}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async restoreBuilderEntity(entityKey) {
+    return (await this._request('POST', `/builder/entities/${encodeURIComponent(entityKey)}/restore`)) || null;
+  }
+  async listPublishedApps() {
+    const res = await this._request('GET', '/builder/published-apps');
+    return Array.isArray(res) ? res : [];
+  }
+  async getRuntimeSchema(entityKey, variant = 'default') {
+    return (await this._request('GET', `/builder/runtime-schema/${encodeURIComponent(entityKey)}?variant=${encodeURIComponent(variant)}`)) || null;
+  }
+  async updateBuilderEntity(entityKey, payload) {
+    return (await this._request('PATCH', `/builder/entities/${encodeURIComponent(entityKey)}`, payload)) || null;
+  }
+  async createBuilderEntity(payload) {
+    return (await this._request('POST', '/builder/entities', payload)) || null;
+  }
+  async deleteBuilderEntity(entityKey) {
+    return Boolean(await this._request('DELETE', `/builder/entities/${encodeURIComponent(entityKey)}`));
+  }
+  async listBuilderVariants() {
+    const res = await this._request('GET', '/builder/variants');
+    return Array.isArray(res) ? res : [];
+  }
+  async createBuilderVariant(payload) {
+    return (await this._request('POST', '/builder/variants', payload)) || null;
+  }
+  async deleteBuilderVariant(variantKey) {
+    return Boolean(await this._request('DELETE', `/builder/variants/${encodeURIComponent(variantKey)}`));
+  }
+  async getBuilderSchema(entityKey, variant = 'default') {
+    return (await this._request('GET', `/builder/schema/${encodeURIComponent(entityKey)}?variant=${encodeURIComponent(variant)}`)) || null;
+  }
+  async saveBuilderLayout(entityKey, payload) {
+    return (await this._request('PUT', `/builder/layouts/${encodeURIComponent(entityKey)}`, payload)) || null;
+  }
+  async saveBuilderWorkflow(entityKey, payload) {
+    return (await this._request('PUT', `/builder/workflows/${encodeURIComponent(entityKey)}`, payload)) || null;
+  }
+  async createBuilderAction(payload) {
+    return (await this._request('POST', '/builder/actions', payload)) || null;
+  }
+  async updateBuilderAction(actionId, payload) {
+    return (await this._request('PUT', `/builder/actions/${encodeURIComponent(actionId)}`, payload)) || null;
+  }
+  async deleteBuilderAction(actionId) {
+    return Boolean(await this._request('DELETE', `/builder/actions/${encodeURIComponent(actionId)}`));
+  }
+  async listBuilderRevisions(targetKey = '') {
+    const qs = targetKey ? `?target_key=${encodeURIComponent(targetKey)}` : '';
+    const res = await this._request('GET', `/builder/revisions${qs}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async rollbackBuilderRevision(revId) {
+    return (await this._request('POST', `/builder/revisions/${encodeURIComponent(revId)}/rollback`)) || null;
+  }
+  async exportBuilderBundle() {
+    return (await this._request('GET', '/builder/export-bundle')) || null;
+  }
+  async importBuilderBundle(payload) {
+    return (await this._request('POST', '/builder/import-bundle', payload)) || null;
+  }
+  async listBuilderRecords(entityKey) {
+    const res = await this._request('GET', `/builder/records/${encodeURIComponent(entityKey)}`);
+    return Array.isArray(res) ? res : [];
+  }
+  async createBuilderRecord(entityKey, payload) {
+    return (await this._request('POST', `/builder/records/${encodeURIComponent(entityKey)}`, payload)) || null;
+  }
+  async updateBuilderRecord(entityKey, recordId, payload) {
+    return (await this._request('PUT', `/builder/records/${encodeURIComponent(entityKey)}/${encodeURIComponent(recordId)}`, payload)) || null;
+  }
+  async deleteBuilderRecord(entityKey, recordId) {
+    return Boolean(await this._request('DELETE', `/builder/records/${encodeURIComponent(entityKey)}/${encodeURIComponent(recordId)}`));
+  }
+  async executeBuilderAction(entityKey, recordId, actionId) {
+    return (await this._request('POST', `/builder/execute/${encodeURIComponent(entityKey)}/${encodeURIComponent(recordId)}/${encodeURIComponent(actionId)}`)) || null;
+  }
+  async listBuilderLookupSources() {
+    const res = await this._request('GET', '/builder/lookup-sources');
+    return Array.isArray(res) ? res : [];
+  }
+  async fetchBuilderLookup(source, q = '', limit = 100) {
+    const qs = `?q=${encodeURIComponent(q)}&limit=${encodeURIComponent(limit)}`;
+    const res = await this._request('GET', `/builder/lookups/${encodeURIComponent(source)}${qs}`);
+    return Array.isArray(res) ? res : [];
   }
 
 }

@@ -2,94 +2,454 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ═══════════════════════════════════════════════════════════════════════
+   CLEAN ENTERPRISE HORIZON DESIGN TOKENS
+   Combines SAP Fiori Horizon semantic criticality, Oracle Redwood flat
+   tonal layering, Dynamics 365 Fluent 2 grid discipline & Ramp/Rippling
+   tabular-nums legibility — across all 7 Settings Studio color themes.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+:root {
+  /* Semantic criticality tokens (light default) */
+  --erp-success: #059669;
+  --erp-success-soft: #ecfdf5;
+  --erp-success-text: #065f46;
+  --erp-warning: #d97706;
+  --erp-warning-soft: #fffbeb;
+  --erp-warning-text: #92400e;
+  --erp-danger: #dc2626;
+  --erp-danger-soft: #fef2f2;
+  --erp-danger-text: #991b1b;
+  --erp-info: #0284c7;
+  --erp-info-soft: #f0f9ff;
+  --erp-info-text: #075985;
+  --erp-neutral: #64748b;
+  --erp-neutral-soft: #f1f5f9;
+  --erp-neutral-text: #334155;
+
+  /* Geometry & motion */
+  --erp-radius-sm: 6px;
+  --erp-radius-md: 10px;
+  --erp-radius-lg: 14px;
+  --erp-row-hover: #f8fafc;
+  --erp-topbar-h: 56px;
+
+  /* Density: cozy default */
+  --erp-cell-px: 14px;
+  --erp-cell-py: 10px;
+  --erp-card-pad: 20px;
+  --erp-section-gap: 20px;
+  --erp-font-table: 13px;
+}
+
+[data-density='compact'] {
+  --erp-cell-px: 10px;
+  --erp-cell-py: 5px;
+  --erp-card-pad: 12px;
+  --erp-section-gap: 12px;
+  --erp-font-table: 11.5px;
+}
+
+/* Make Compact / Cozy toggle visibly affect ALL tables, cards & dashboard spacing */
+[data-density='compact'] main > div {
+  padding-top: 12px !important;
+  padding-bottom: 12px !important;
+}
+[data-density='compact'] main .space-y-6 > :not([hidden]) ~ :not([hidden]) {
+  margin-top: 12px !important;
+}
+[data-density='compact'] main .gap-5 {
+  gap: 12px !important;
+}
+[data-density='compact'] main .erp-card {
+  padding: 12px !important;
+}
+[data-density='compact'] main table:not(.print-document table) th,
+[data-density='compact'] main table:not(.print-document table) td {
+  padding: 5px 10px !important;
+  font-size: 11.5px !important;
+}
+
 :root,
 [data-theme='aurora'] {
-  --erp-bg: #f1f7fc;
+  --erp-bg: #f6f8fb;
   --erp-surface: #ffffff;
-  --erp-surface-muted: #f8fbff;
-  --erp-border: #dce7f3;
+  --erp-surface-raised: #ffffff;
+  --erp-surface-muted: #f8fafc;
+  --erp-border: #e2e8f0;
+  --erp-border-strong: #cbd5e1;
   --erp-primary: #0284c7;
   --erp-primary-hover: #0369a1;
   --erp-primary-soft: #e0f2fe;
   --erp-primary-text: #075985;
   --erp-accent: #38bdf8;
+  --erp-ring: rgba(2, 132, 199, 0.25);
   --erp-text: #0f172a;
   --erp-text-muted: #64748b;
   --erp-sidebar-bg: #ffffff;
-  --erp-navbar-bg: rgba(255, 255, 255, 0.88);
-  --erp-badge-bg: #dbeafe;
-  --erp-badge-text: #1d4ed8;
-  --erp-card-shadow: 0 1px 3px rgba(2, 132, 199, 0.05), 0 8px 24px -10px rgba(2, 132, 199, 0.12);
+  --erp-navbar-bg: rgba(255, 255, 255, 0.92);
+  --erp-badge-bg: #e0f2fe;
+  --erp-badge-text: #0369a1;
+  --erp-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px -12px rgba(2, 132, 199, 0.14);
+  --erp-popover-shadow: 0 16px 40px -10px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  --erp-glass-surface: rgba(255, 255, 255, 0.78);
+  --erp-glass-specular: rgba(255, 255, 255, 0.85);
 }
 
 [data-theme='indigo'] {
-  --erp-bg: #f4f6fb;
+  --erp-bg: #f5f7fb;
   --erp-surface: #ffffff;
+  --erp-surface-raised: #ffffff;
   --erp-surface-muted: #f8fafc;
-  --erp-border: #dfe6f2;
+  --erp-border: #e2e6f0;
+  --erp-border-strong: #cbd3e3;
   --erp-primary: #1e40af;
   --erp-primary-hover: #1e3a8a;
   --erp-primary-soft: #eff6ff;
   --erp-primary-text: #1e3a8a;
   --erp-accent: #4f46e5;
+  --erp-ring: rgba(30, 64, 175, 0.22);
   --erp-text: #0f172a;
   --erp-text-muted: #64748b;
   --erp-sidebar-bg: #ffffff;
-  --erp-navbar-bg: rgba(255, 255, 255, 0.9);
+  --erp-navbar-bg: rgba(255, 255, 255, 0.92);
   --erp-badge-bg: #dbeafe;
   --erp-badge-text: #1d4ed8;
-  --erp-card-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 8px 24px -10px rgba(30, 64, 175, 0.12);
+  --erp-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px -12px rgba(2, 132, 199, 0.14);
+  --erp-popover-shadow: 0 16px 40px -10px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  --erp-glass-surface: rgba(255, 255, 255, 0.78);
+  --erp-glass-specular: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme='emerald'] {
+  --erp-bg: #f5f8f6;
+  --erp-surface: #ffffff;
+  --erp-surface-raised: #ffffff;
+  --erp-surface-muted: #f6fbf8;
+  --erp-border: #dde8e2;
+  --erp-border-strong: #c2d6cb;
+  --erp-primary: #059669;
+  --erp-primary-hover: #047857;
+  --erp-primary-soft: #ecfdf5;
+  --erp-primary-text: #065f46;
+  --erp-accent: #10b981;
+  --erp-ring: rgba(5, 150, 105, 0.22);
+  --erp-text: #0f172a;
+  --erp-text-muted: #64748b;
+  --erp-sidebar-bg: #ffffff;
+  --erp-navbar-bg: rgba(255, 255, 255, 0.92);
+  --erp-badge-bg: #d1fae5;
+  --erp-badge-text: #065f46;
+  --erp-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px -12px rgba(2, 132, 199, 0.14);
+  --erp-popover-shadow: 0 16px 40px -10px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  --erp-glass-surface: rgba(255, 255, 255, 0.78);
+  --erp-glass-specular: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme='violet'] {
+  --erp-bg: #f7f6fb;
+  --erp-surface: #ffffff;
+  --erp-surface-raised: #ffffff;
+  --erp-surface-muted: #faf8ff;
+  --erp-border: #e4dff0;
+  --erp-border-strong: #cfc6e4;
+  --erp-primary: #7c3aed;
+  --erp-primary-hover: #6d28d9;
+  --erp-primary-soft: #f5f3ff;
+  --erp-primary-text: #5b21b6;
+  --erp-accent: #8b5cf6;
+  --erp-ring: rgba(124, 58, 237, 0.22);
+  --erp-text: #0f172a;
+  --erp-text-muted: #64748b;
+  --erp-sidebar-bg: #ffffff;
+  --erp-navbar-bg: rgba(255, 255, 255, 0.92);
+  --erp-badge-bg: #ede9fe;
+  --erp-badge-text: #5b21b6;
+  --erp-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px -12px rgba(2, 132, 199, 0.14);
+  --erp-popover-shadow: 0 16px 40px -10px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  --erp-glass-surface: rgba(255, 255, 255, 0.78);
+  --erp-glass-specular: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme='amber'] {
+  --erp-bg: #faf8f5;
+  --erp-surface: #ffffff;
+  --erp-surface-raised: #ffffff;
+  --erp-surface-muted: #fcfaf6;
+  --erp-border: #ebe3d6;
+  --erp-border-strong: #d9cbb6;
+  --erp-primary: #d97706;
+  --erp-primary-hover: #b45309;
+  --erp-primary-soft: #fffbeb;
+  --erp-primary-text: #92400e;
+  --erp-accent: #f59e0b;
+  --erp-ring: rgba(217, 119, 6, 0.22);
+  --erp-text: #0f172a;
+  --erp-text-muted: #64748b;
+  --erp-sidebar-bg: #ffffff;
+  --erp-navbar-bg: rgba(255, 255, 255, 0.92);
+  --erp-badge-bg: #fef3c7;
+  --erp-badge-text: #92400e;
+  --erp-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px -12px rgba(2, 132, 199, 0.14);
+  --erp-popover-shadow: 0 16px 40px -10px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  --erp-glass-surface: rgba(255, 255, 255, 0.78);
+  --erp-glass-specular: rgba(255, 255, 255, 0.85);
+}
+
+[data-theme='rose'] {
+  --erp-bg: #faf6f7;
+  --erp-surface: #ffffff;
+  --erp-surface-raised: #ffffff;
+  --erp-surface-muted: #fcf8f9;
+  --erp-border: #eddfe3;
+  --erp-border-strong: #dcc4cb;
+  --erp-primary: #e11d48;
+  --erp-primary-hover: #be123c;
+  --erp-primary-soft: #fff1f2;
+  --erp-primary-text: #9f1239;
+  --erp-accent: #f43f5e;
+  --erp-ring: rgba(225, 29, 72, 0.22);
+  --erp-text: #0f172a;
+  --erp-text-muted: #64748b;
+  --erp-sidebar-bg: #ffffff;
+  --erp-navbar-bg: rgba(255, 255, 255, 0.92);
+  --erp-badge-bg: #ffe4e6;
+  --erp-badge-text: #9f1239;
+  --erp-card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 28px -12px rgba(2, 132, 199, 0.14);
+  --erp-popover-shadow: 0 16px 40px -10px rgba(15, 23, 42, 0.16), 0 0 0 1px rgba(255, 255, 255, 0.6) inset;
+  --erp-glass-surface: rgba(255, 255, 255, 0.78);
+  --erp-glass-specular: rgba(255, 255, 255, 0.85);
 }
 
 [data-theme='obsidian'] {
-  --erp-bg: #08101d;
-  --erp-surface: #0f172a;
-  --erp-surface-muted: #162238;
-  --erp-border: #1e2d45;
+  --erp-bg: #050a14;
+  --erp-surface: rgba(13, 21, 38, 0.82);
+  --erp-surface-raised: rgba(19, 31, 56, 0.92);
+  --erp-surface-muted: rgba(20, 33, 58, 0.65);
+  --erp-row-hover: rgba(56, 189, 248, 0.07);
+  --erp-border: rgba(148, 163, 184, 0.14);
+  --erp-border-strong: rgba(56, 189, 248, 0.28);
   --erp-primary: #38bdf8;
   --erp-primary-hover: #0ea5e9;
   --erp-primary-soft: rgba(56, 189, 248, 0.14);
   --erp-primary-text: #bae6fd;
-  --erp-accent: #0ea5e9;
-  --erp-text: #f1f5f9;
+  --erp-accent: #818cf8;
+  --erp-ring: rgba(56, 189, 248, 0.35);
+  --erp-text: #f8fafc;
   --erp-text-muted: #94a3b8;
-  --erp-sidebar-bg: #0b1324;
-  --erp-navbar-bg: rgba(11, 19, 36, 0.88);
+  --erp-sidebar-bg: rgba(8, 14, 28, 0.84);
+  --erp-navbar-bg: rgba(8, 14, 28, 0.78);
   --erp-badge-bg: rgba(56, 189, 248, 0.22);
   --erp-badge-text: #7dd3fc;
-  --erp-card-shadow: 0 4px 22px rgba(0, 0, 0, 0.5);
+  --erp-card-shadow: 0 8px 32px -12px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --erp-popover-shadow: 0 24px 56px -12px rgba(0, 0, 0, 0.78), 0 0 24px -8px rgba(56, 189, 248, 0.22);
+  --erp-glass-surface: rgba(13, 21, 38, 0.74);
+  --erp-glass-specular: rgba(255, 255, 255, 0.07);
+
+  /* Dark semantic criticality */
+  --erp-success: #34d399;
+  --erp-success-soft: rgba(16, 185, 129, 0.15);
+  --erp-success-text: #6ee7b7;
+  --erp-warning: #fbbf24;
+  --erp-warning-soft: rgba(245, 158, 11, 0.15);
+  --erp-warning-text: #fcd34d;
+  --erp-danger: #f87171;
+  --erp-danger-soft: rgba(239, 68, 68, 0.15);
+  --erp-danger-text: #fca5a5;
+  --erp-info: #38bdf8;
+  --erp-info-soft: rgba(56, 189, 248, 0.15);
+  --erp-info-text: #7dd3fc;
+  --erp-neutral: #94a3b8;
+  --erp-neutral-soft: rgba(148, 163, 184, 0.14);
+  --erp-neutral-text: #cbd5e1;
 }
 
 @layer base {
   html, body {
     width: 100%;
     max-width: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
     margin: 0;
     padding: 0;
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     background-color: var(--erp-bg);
+    background-image:
+      radial-gradient(ellipse 80% 50% at 10% -10%, color-mix(in srgb, var(--erp-primary) 11%, transparent), transparent 60%),
+      radial-gradient(ellipse 65% 45% at 92% 5%, color-mix(in srgb, var(--erp-accent) 10%, transparent), transparent 60%),
+      radial-gradient(ellipse 55% 40% at 50% 105%, color-mix(in srgb, var(--erp-primary) 7%, transparent), transparent 65%);
+    background-attachment: fixed;
     color: var(--erp-text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     transition: background-color 0.2s ease, color 0.2s ease;
+  }
+
+  [data-theme='obsidian'] body {
+    background-image:
+      radial-gradient(ellipse 75% 50% at 12% -8%, rgba(56, 189, 248, 0.16), transparent 58%),
+      radial-gradient(ellipse 60% 45% at 90% 8%, rgba(129, 140, 248, 0.14), transparent 55%),
+      radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+    background-size: auto, auto, 26px 26px;
   }
 
   #root {
     width: 100%;
     max-width: 100%;
     min-height: 100vh;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   h1, h2, h3, h4 {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    letter-spacing: -0.015em;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--erp-ring);
+    outline-offset: 1px;
   }
 }
 
-.erp-modern-surface {
-  background-color: var(--erp-surface);
-  border-color: var(--erp-border);
-  box-shadow: var(--erp-card-shadow);
+/* Enterprise numeric alignment (Ramp / Rippling / Fiori Object Numbers) */
+.num,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.erp-modern-surface,
+.erp-card {
+  background-color: var(--erp-glass-surface, var(--erp-surface));
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  border: 1px solid var(--erp-border);
+  border-radius: 12px;
+  box-shadow: var(--erp-card-shadow), inset 0 1px 0 var(--erp-glass-specular, rgba(255, 255, 255, 0.7));
+}
+
+.erp-glow-hover {
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+}
+.erp-glow-hover:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--erp-primary) 42%, var(--erp-border));
+  box-shadow: 0 12px 32px -12px color-mix(in srgb, var(--erp-primary) 28%, transparent), inset 0 1px 0 var(--erp-glass-specular, rgba(255, 255, 255, 0.85));
+}
+
+/* Pulsing futuristic live telemetry dot */
+@keyframes erp-pulse-ring {
+  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+  70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+}
+.erp-live-dot {
+  animation: erp-pulse-ring 2s ease-out infinite;
+}
+
+/* Shimmer skeleton animation */
+@keyframes erp-shimmer {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.erp-skeleton {
+  background: linear-gradient(90deg, var(--erp-surface-muted) 25%, var(--erp-border) 50%, var(--erp-surface-muted) 75%);
+  background-size: 200% 100%;
+  animation: erp-shimmer 1.35s ease-in-out infinite;
+  border-radius: var(--erp-radius-sm);
+}
+
+/* Slide-over drawer entrance */
+@keyframes erp-drawer-in {
+  from { transform: translateX(100%); opacity: 0.7; }
+  to { transform: translateX(0); opacity: 1; }
+}
+.erp-drawer-panel {
+  animation: erp-drawer-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes erp-modal-in {
+  from { transform: translateY(8px) scale(0.985); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+.erp-modal-panel {
+  animation: erp-modal-in 0.16s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Unified theme override bridge for legacy #1E40AF utility classes during phased rollout */
+[data-theme]:not([data-theme='indigo']) .bg-\[\#1E40AF\] {
+  background-color: var(--erp-primary) !important;
+}
+[data-theme]:not([data-theme='indigo']) .hover\:bg-\[\#1E40AF\]:hover,
+[data-theme]:not([data-theme='indigo']) .hover\:bg-blue-800:hover {
+  background-color: var(--erp-primary-hover) !important;
+}
+[data-theme]:not([data-theme='indigo']) .text-\[\#1E40AF\] {
+  color: var(--erp-primary-text) !important;
+}
+[data-theme]:not([data-theme='indigo']) .border-\[\#1E40AF\] {
+  border-color: var(--erp-primary) !important;
+}
+[data-theme]:not([data-theme='indigo']) .focus\:border-\[\#1E40AF\]:focus {
+  border-color: var(--erp-primary) !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   GLOBAL FUTURISTIC COHESION LAYER (All 24+ ERP Modules — Print Safe!)
+   Upgrades legacy cards, tables, tabs & inputs uniformly across both
+   Light themes and Midnight Dark (obsidian) without altering backend APIs.
+   ═══════════════════════════════════════════════════════════════════════ */
+@layer components {
+  /* Frosted luminous cards inside main workspace (never affects .print-document) */
+  main .bg-white.rounded-xl:not(.print-document):not(.print-document *),
+  main .bg-white.rounded-2xl:not(.print-document):not(.print-document *),
+  main .bg-white.rounded-lg:not(.print-document):not(.print-document *) {
+    background-color: var(--erp-glass-surface, var(--erp-surface));
+    backdrop-filter: blur(14px) saturate(135%);
+    -webkit-backdrop-filter: blur(14px) saturate(135%);
+    border-color: var(--erp-border);
+    box-shadow: var(--erp-card-shadow), inset 0 1px 0 var(--erp-glass-specular, rgba(255, 255, 255, 0.72));
+  }
+
+  /* Consistent modern table headers & subtle row hover across all 67 tables */
+  main table:not(.print-document table) thead tr {
+    background-color: var(--erp-surface-muted);
+    border-bottom: 1px solid var(--erp-border);
+  }
+  main table:not(.print-document table) thead th {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.045em;
+    color: var(--erp-text-muted);
+    white-space: nowrap;
+  }
+  main table:not(.print-document table) tbody td {
+    font-variant-numeric: tabular-nums;
+    border-color: var(--erp-border);
+  }
+  main table:not(.print-document table) tbody tr:hover {
+    background-color: var(--erp-row-hover);
+  }
+
+  /* Calm, crisp focus rings on all form controls */
+  main input:not([type='checkbox']):not([type='radio']):not(.print-document *),
+  main select:not(.print-document *),
+  main textarea:not(.print-document *) {
+    border-color: var(--erp-border);
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+  main input:not([type='checkbox']):not([type='radio']):focus,
+  main select:focus,
+  main textarea:focus {
+    outline: none;
+    border-color: var(--erp-primary) !important;
+    box-shadow: 0 0 0 3px var(--erp-ring);
+  }
+
+  /* Calm modern page titles across every section */
+  main h1 {
+    font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
+    letter-spacing: -0.02em;
+  }
 }
 
 /* Dark-Mode Adaptation across Tailwind utility surfaces */
@@ -97,21 +457,96 @@
   background-color: #0f172a !important;
 }
 [data-theme='obsidian'] .bg-slate-50,
+[data-theme='obsidian'] .bg-slate-50\/40,
+[data-theme='obsidian'] .bg-slate-50\/50,
+[data-theme='obsidian'] .bg-slate-50\/60,
 [data-theme='obsidian'] .bg-slate-50\/70,
 [data-theme='obsidian'] .bg-slate-50\/80,
-[data-theme='obsidian'] .bg-slate-50\/40,
+[data-theme='obsidian'] .bg-slate-50\/90,
 [data-theme='obsidian'] .bg-\[\#F8FAFC\],
-[data-theme='obsidian'] .bg-\[\#F4F6F8\] {
-  background-color: #162238 !important;
+[data-theme='obsidian'] .bg-\[\#F4F6F8\],
+[data-theme='obsidian'] .bg-\[\#FAFAFA\] {
+  background-color: #132033 !important;
 }
-[data-theme='obsidian'] .bg-slate-100 {
-  background-color: #1e293b !important;
+[data-theme='obsidian'] .bg-slate-100,
+[data-theme='obsidian'] .bg-slate-100\/80,
+[data-theme='obsidian'] .bg-slate-100\/90 {
+  background-color: #1c2940 !important;
+}
+[data-theme='obsidian'] .bg-slate-200 {
+  background-color: #27364f !important;
+}
+[data-theme='obsidian'] .bg-sky-50,
+[data-theme='obsidian'] .bg-sky-100,
+[data-theme='obsidian'] .bg-sky-100\/80,
+[data-theme='obsidian'] .bg-blue-50,
+[data-theme='obsidian'] .bg-blue-100,
+[data-theme='obsidian'] .bg-\[\#EFF6FF\] {
+  background-color: rgba(56, 189, 248, 0.14) !important;
+}
+[data-theme='obsidian'] .bg-indigo-50,
+[data-theme='obsidian'] .bg-indigo-100,
+[data-theme='obsidian'] .bg-purple-50,
+[data-theme='obsidian'] .bg-purple-100,
+[data-theme='obsidian'] .bg-violet-50,
+[data-theme='obsidian'] .bg-violet-100 {
+  background-color: rgba(129, 140, 248, 0.16) !important;
+}
+[data-theme='obsidian'] .bg-amber-50,
+[data-theme='obsidian'] .bg-amber-100,
+[data-theme='obsidian'] .bg-amber-100\/80,
+[data-theme='obsidian'] .bg-yellow-50,
+[data-theme='obsidian'] .bg-orange-50 {
+  background-color: rgba(245, 158, 11, 0.15) !important;
+}
+[data-theme='obsidian'] .bg-emerald-50,
+[data-theme='obsidian'] .bg-emerald-100,
+[data-theme='obsidian'] .bg-green-50,
+[data-theme='obsidian'] .bg-green-100,
+[data-theme='obsidian'] .bg-teal-50 {
+  background-color: rgba(16, 185, 129, 0.15) !important;
+}
+[data-theme='obsidian'] .bg-rose-50,
+[data-theme='obsidian'] .bg-rose-100,
+[data-theme='obsidian'] .bg-red-50,
+[data-theme='obsidian'] .bg-red-100 {
+  background-color: rgba(244, 63, 94, 0.15) !important;
+}
+[data-theme='obsidian'] .bg-blue-700,
+[data-theme='obsidian'] .bg-blue-600 {
+  background-color: var(--erp-primary) !important;
+  color: #08101d !important;
+}
+[data-theme='obsidian'] .text-blue-700,
+[data-theme='obsidian'] .text-blue-800,
+[data-theme='obsidian'] .text-indigo-700,
+[data-theme='obsidian'] .text-indigo-600 {
+  color: #7dd3fc !important;
+}
+[data-theme='obsidian'] .text-emerald-700,
+[data-theme='obsidian'] .text-emerald-800,
+[data-theme='obsidian'] .text-green-700,
+[data-theme='obsidian'] .text-green-800 {
+  color: #6ee7b7 !important;
+}
+[data-theme='obsidian'] .text-amber-700,
+[data-theme='obsidian'] .text-amber-800 {
+  color: #fcd34d !important;
+}
+[data-theme='obsidian'] .text-rose-700,
+[data-theme='obsidian'] .text-rose-800,
+[data-theme='obsidian'] .text-red-700 {
+  color: #fca5a5 !important;
 }
 [data-theme='obsidian'] .border-slate-200,
 [data-theme='obsidian'] .border-slate-200\/80,
 [data-theme='obsidian'] .border-slate-100,
-[data-theme='obsidian'] .border-slate-300 {
+[data-theme='obsidian'] .border-slate-300,
+[data-theme='obsidian'] .border-\[\#E2E8F0\] {
   border-color: #22324d !important;
+}
+[data-theme='obsidian'] .border-\[\#BFDBFE\] {
+  border-color: rgba(56, 189, 248, 0.35) !important;
 }
 [data-theme='obsidian'] .divide-slate-100 > :not([hidden]) ~ :not([hidden]),
 [data-theme='obsidian'] .divide-slate-200 > :not([hidden]) ~ :not([hidden]) {
@@ -119,7 +554,10 @@
 }
 [data-theme='obsidian'] .text-slate-900,
 [data-theme='obsidian'] .text-slate-800,
-[data-theme='obsidian'] .text-\[\#0F172A\] {
+[data-theme='obsidian'] .text-\[\#0F172A\],
+[data-theme='obsidian'] .text-sky-950,
+[data-theme='obsidian'] .text-blue-900,
+[data-theme='obsidian'] .text-emerald-900 {
   color: #f1f5f9 !important;
 }
 [data-theme='obsidian'] .text-slate-700,
@@ -132,10 +570,11 @@
 }
 [data-theme='obsidian'] input,
 [data-theme='obsidian'] select,
-[data-theme='obsidian'] textarea {
-  background-color: #0b1324;
-  color: #f1f5f9;
-  border-color: #334155;
+[data-theme='obsidian'] textarea,
+[data-theme='obsidian'] option {
+  background-color: #0b1324 !important;
+  color: #f1f5f9 !important;
+  border-color: #334155 !important;
 }
 [data-theme='obsidian'] .hover\:bg-slate-50:hover,
 [data-theme='obsidian'] .hover\:bg-slate-100:hover {
@@ -151,46 +590,152 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(14, 165, 233, 0.35);
+  background: color-mix(in srgb, var(--erp-primary) 28%, transparent);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(2, 132, 199, 0.65);
+  background: color-mix(in srgb, var(--erp-primary) 55%, transparent);
 }
 
 /* Print styling for official ERP documents & PDF export */
 @media print {
+  html,
   body {
-    background: white !important;
-    color: black !important;
-  }
-
-  body * {
-    visibility: hidden;
-  }
-
-  .print-document,
-  .print-document * {
-    visibility: visible;
-  }
-
-  .print-document {
-    position: absolute !important;
-    left: 0 !important;
-    top: 0 !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    margin: 0 !important;
-    padding: 24px !important;
-    background: white !important;
-    box-shadow: none !important;
-    border: none !important;
-    border-radius: 0 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: visible !important;
+    height: auto !important;
   }
 
   .no-print {
     display: none !important;
   }
+
+  body:has(.print-document) * {
+    visibility: hidden;
+  }
+
+  body:has(.print-document) .print-document,
+  body:has(.print-document) .print-document * {
+    visibility: visible !important;
+  }
+
+  .print-document {
+    position: static !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 16px !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .fixed:has(.print-document) {
+    position: static !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  tr,
+  .avoid-break {
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+}
+
+/* ── Market-Leader Sidebar UX: Accordions, Soft Title Case & Tinted Icon Chips ── */
+aside nav [data-group-collapsed='true'] > :not([data-group-header='true']) {
+  display: none !important;
+}
+
+aside nav button span.uppercase {
+  text-transform: capitalize !important;
+  letter-spacing: 0.01em !important;
+  font-size: 12px !important;
+}
+
+aside nav div.border-l-2 button span.truncate {
+  text-transform: capitalize !important;
+  font-size: 11.5px !important;
+}
+
+aside nav button > div > svg:first-child {
+  width: 26px !important;
+  height: 26px !important;
+  padding: 5px !important;
+  border-radius: 7px !important;
+  background-color: var(--erp-surface-muted) !important;
+  transition: background-color 150ms ease, transform 150ms ease !important;
+}
+
+aside nav button:hover > div > svg:first-child {
+  background-color: var(--erp-primary-soft) !important;
+}
+
+aside nav button[aria-current='page'] > div > svg:first-child,
+aside nav button.bg-\[var\(--erp-primary-soft\)\] > div > svg:first-child {
+  background-color: var(--erp-surface) !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+aside nav button[data-filter-hidden='true'] {
+  display: none !important;
+}
+
+/* ── AI-Native Pop-Ups, Alert Toasts, Drawers & Shimmer Animations ── */
+@keyframes erp-backdrop-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.erp-backdrop-in {
+  animation: erp-backdrop-fade 0.16s ease-out forwards;
+}
+
+@keyframes erp-toast-in {
+  from { transform: translateX(20px) scale(0.97); opacity: 0; }
+  to { transform: translateX(0) scale(1); opacity: 1; }
+}
+.erp-toast-panel {
+  animation: erp-toast-in 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes erp-toast-shrink {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+.erp-toast-progress {
+  animation-name: erp-toast-shrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+
+@keyframes erp-ai-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(99, 102, 241, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(99, 102, 241, 0); }
+}
+.erp-ai-glow {
+  animation: erp-ai-pulse 2.4s ease-in-out infinite;
+}
+
+@keyframes erp-shimmer-slide {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.erp-ai-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--erp-neutral-soft) 25%,
+    color-mix(in srgb, var(--erp-primary) 22%, var(--erp-neutral-soft)) 50%,
+    var(--erp-neutral-soft) 75%
+  );
+  background-size: 200% 100%;
+  animation: erp-shimmer-slide 1.3s ease-in-out infinite;
 }

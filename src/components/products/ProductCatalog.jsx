@@ -15,6 +15,7 @@ import {
   X
 } from 'lucide-react';
 import api from '../../services/api';
+import CustomFieldsPanel from '../common/CustomFieldsPanel';
 import DataTable from '../common/DataTable';
 
 const FALLBACK_PRODUCTS = [
@@ -192,23 +193,49 @@ export default function ProductCatalog() {
       )}
 
       {/* Top Banner */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-lg border border-[#E2E8F0] shadow-card">
+      <div className="erp-card flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5">
         <div className="flex items-center space-x-3.5">
-          <div className="w-12 h-12 rounded-xl bg-blue-50 text-[#1E40AF] flex items-center justify-center border border-blue-200">
-            <Wheat className="w-6 h-6" />
+          <div
+            className="w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0"
+            style={{ backgroundColor: 'var(--erp-primary-soft)', color: 'var(--erp-primary)' }}
+          >
+            <Wheat className="w-5 h-5" />
           </div>
           <div>
-            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Spices, Commodities &amp; Agro Inventory
+            <h1 className="text-lg font-display font-bold tracking-tight" style={{ color: 'var(--erp-text)' }}>
+              Product Catalog &amp; Commodities
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Certified Export Stocks • Real-time Tonnage, Moisture Grades &amp; Contract Pricing
+            <p className="text-xs mt-0.5" style={{ color: 'var(--erp-text-muted)' }}>
+              Certified export stocks · Real-time tonnage, moisture grades &amp; contract pricing
             </p>
           </div>
         </div>
 
         <div className="flex items-center space-x-2">
-          <button className="flex items-center space-x-1.5 px-3.5 py-2 bg-white border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-md shadow-sm transition-colors">
+          <button
+            type="button"
+            onClick={() => {
+              if (!products.length) return;
+              const headers = ['ID', 'Name', 'Category', 'Origin', 'Grade', 'Stock', 'Price/MT', 'Status'];
+              const esc = (v) => {
+                const s = String(v ?? '');
+                return `"${(/^[=+\-@\t\r]/.test(s) ? "'" + s : s).replace(/"/g, '""')}"`;
+              };
+              const rows = products.map((p) =>
+                [p.id, p.name, p.category, p.origin, p.grade, p.stockMT ?? p.stock_mt ?? '', p.priceMT ?? p.price_mt ?? '', p.status].map(esc).join(',')
+              );
+              const blob = new Blob(['\uFEFF' + [headers.map(esc).join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = `product_catalog_${new Date().toISOString().split('T')[0]}.csv`;
+              document.body.appendChild(a);
+              a.click();
+              document.body.removeChild(a);
+              URL.revokeObjectURL(url);
+            }}
+            className="flex items-center space-x-1.5 px-3.5 py-2 bg-white border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-md shadow-sm transition-colors"
+          >
             <Download className="w-3.5 h-3.5" />
             <span>EXPORT CATALOG</span>
           </button>
@@ -222,44 +249,48 @@ export default function ProductCatalog() {
         </div>
       </div>
 
-      {/* Inventory KPI Summary */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-lg border border-[#E2E8F0] shadow-card">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase">TOTAL STOCK VOLUME</span>
-            <Box className="w-4 h-4 text-[#1E40AF]" />
+      {/* Inventory KPI Summary (computed dynamically from live products) */}
+      {(() => {
+        const parseQty = (p) => {
+          const raw = p.stock_mt ?? p.stockMT ?? 0;
+          const n = parseFloat(String(raw).replace(/[^0-9.-]/g, ''));
+          return Number.isNaN(n) ? 0 : n;
+        };
+        const totalStock = products.reduce((acc, p) => acc + parseQty(p), 0);
+        const categoriesMap = {};
+        products.forEach((p) => {
+          const cat = String(p.category || 'General');
+          categoriesMap[cat] = (categoriesMap[cat] || 0) + parseQty(p);
+        });
+        const topCats = Object.entries(categoriesMap).sort((a, b) => b[1] - a[1]).slice(0, 3);
+        const cards = [
+          { label: 'TOTAL STOCK VOLUME', val: `${totalStock.toLocaleString()} MT`, sub: `${products.length} Active SKUs`, icon: Box, color: 'text-[#1E40AF]' },
+          ...topCats.map(([cat, qty], idx) => ({
+            label: cat.toUpperCase(),
+            val: `${qty.toLocaleString()} MT`,
+            sub: `${products.filter((p) => String(p.category || 'General') === cat).length} SKUs`,
+            icon: idx === 0 ? Wheat : idx === 1 ? PackageCheck : TrendingUp,
+            color: idx === 0 ? 'text-[#D97706]' : idx === 1 ? 'text-[#1E40AF]' : 'text-purple-700',
+          })),
+        ];
+        return (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {cards.map((c) => {
+              const IconComp = c.icon;
+              return (
+                <div key={c.label} className="bg-white p-4 rounded-lg border border-[#E2E8F0] shadow-card">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-500 uppercase truncate">{c.label}</span>
+                    <IconComp className={`w-4 h-4 shrink-0 ${c.color}`} />
+                  </div>
+                  <p className="text-2xl font-black text-slate-900 mt-2">{c.val}</p>
+                  <span className="text-[11px] font-semibold text-slate-500">{c.sub}</span>
+                </div>
+              );
+            })}
           </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">8,290 MT</p>
-          <span className="text-[11px] font-semibold text-emerald-700">Ready for Containerization</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-lg border border-[#E2E8F0] shadow-card">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase">WHOLE SPICES</span>
-            <Wheat className="w-4 h-4 text-[#D97706]" />
-          </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">680 MT</p>
-          <span className="text-[11px] font-semibold text-[#D97706]">Pepper, Anise, Cardamom, Mace</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-lg border border-[#E2E8F0] shadow-card">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase">RICE &amp; AROMATIC TEA</span>
-            <PackageCheck className="w-4 h-4 text-[#1E40AF]" />
-          </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">1,410 MT</p>
-          <span className="text-[11px] font-semibold text-slate-500">DT 8 Perfumed &amp; Darjeeling</span>
-        </div>
-
-        <div className="bg-white p-4 rounded-lg border border-[#E2E8F0] shadow-card">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-500 uppercase">FEED &amp; DDGS MEALS</span>
-            <TrendingUp className="w-4 h-4 text-purple-700" />
-          </div>
-          <p className="text-2xl font-black text-slate-900 mt-2">6,200 MT</p>
-          <span className="text-[11px] font-semibold text-purple-700">45% - 48% Protein High Density</span>
-        </div>
-      </div>
+        );
+      })()}
 
       {/* Main Table Card */}
       <DataTable
@@ -479,6 +510,10 @@ export default function ProductCatalog() {
                 />
               </div>
 
+              {editProduct?.id && (
+                <CustomFieldsPanel entityType="product" entityId={editProduct.id} />
+              )}
+
               <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100">
                 <button type="button" onClick={() => setShowAddModal(false)} className="px-4 py-2 border border-[#E2E8F0] rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-50">
                   Cancel
@@ -593,6 +628,10 @@ export default function ProductCatalog() {
                   </select>
                 </div>
               </div>
+
+              {editProduct?.id && (
+                <CustomFieldsPanel entityType="product" entityId={editProduct.id} />
+              )}
 
               <div className="flex items-center justify-end space-x-2 pt-2 border-t border-slate-100">
                 <button type="button" onClick={() => { setShowEditModal(false); setEditProduct(null); }} className="px-4 py-2 border border-[#E2E8F0] rounded-md text-xs font-semibold text-slate-600 hover:bg-slate-50">

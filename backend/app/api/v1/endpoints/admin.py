@@ -676,14 +676,21 @@ def get_admin_banks():
     banks = bank_repo.get_all(limit=100)
     return ApiResponse(data=banks)
 
-@router.post("/banks", status_code=201, dependencies=[Depends(require_permissions("BANKMASTERS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/banks", status_code=201, dependencies=[Depends(require_permissions("BANKMASTERS_CREATE", "ROLES_EDIT"))])
 def create_admin_bank(data: Dict[str, Any]):
     new_id = f"BNK-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = bank_repo.create(data)
     return ApiResponse(message="Bank created successfully", data=created)
 
-@router.delete("/banks/{id}", dependencies=[Depends(require_permissions("BANKMASTERS_DELETE", "COMMON_MASTERS_ACCESS"))])
+@router.put("/banks/{id}", dependencies=[Depends(require_permissions("BANKMASTERS_EDIT", "ROLES_EDIT"))])
+@router.patch("/banks/{id}", dependencies=[Depends(require_permissions("BANKMASTERS_EDIT", "ROLES_EDIT"))])
+def update_admin_bank(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    updated = bank_repo.update(id, data)
+    return ApiResponse(message="Bank updated successfully", data=updated)
+
+@router.delete("/banks/{id}", dependencies=[Depends(require_permissions("BANKMASTERS_DELETE", "ROLES_EDIT"))])
 def delete_admin_bank(id: str):
     bank_repo.delete(id)
     return ApiResponse(message="Bank deleted", data={"id": id})
@@ -693,14 +700,21 @@ def get_admin_ports():
     ports = port_repo.get_all(limit=100)
     return ApiResponse(data=ports)
 
-@router.post("/ports", status_code=201, dependencies=[Depends(require_permissions("PORTMASTERS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/ports", status_code=201, dependencies=[Depends(require_permissions("PORTMASTERS_CREATE", "ROLES_EDIT"))])
 def create_admin_port(data: Dict[str, Any]):
     new_id = f"PRT-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = port_repo.create(data)
     return ApiResponse(message="Port created successfully", data=created)
 
-@router.delete("/ports/{id}", dependencies=[Depends(require_permissions("PORTMASTERS_ACCESS", "COMMON_MASTERS_ACCESS"))])
+@router.put("/ports/{id}", dependencies=[Depends(require_permissions("PORTMASTERS_EDIT", "ROLES_EDIT"))])
+@router.patch("/ports/{id}", dependencies=[Depends(require_permissions("PORTMASTERS_EDIT", "ROLES_EDIT"))])
+def update_admin_port(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    updated = port_repo.update(id, data)
+    return ApiResponse(message="Port updated successfully", data=updated)
+
+@router.delete("/ports/{id}", dependencies=[Depends(require_permissions("PORTMASTERS_EDIT", "ROLES_EDIT"))])
 def delete_admin_port(id: str):
     port_repo.delete(id)
     return ApiResponse(message="Port deleted", data={"id": id})
@@ -710,14 +724,21 @@ def get_admin_qc_parties():
     qc_parties = qc_repo.get_all(limit=100)
     return ApiResponse(data=qc_parties)
 
-@router.post("/qc-parties", status_code=201, dependencies=[Depends(require_permissions("EXPORTLOADINGQCS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/qc-parties", status_code=201, dependencies=[Depends(require_permissions("EXPORTLOADINGQCS_CREATE", "ROLES_EDIT"))])
 def create_admin_qc_party(data: Dict[str, Any]):
     new_id = f"QC-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = qc_repo.create(data)
     return ApiResponse(message="QC Party created successfully", data=created)
 
-@router.delete("/qc-parties/{id}", dependencies=[Depends(require_permissions("EXPORTLOADINGQCS_DELETE", "COMMON_MASTERS_ACCESS"))])
+@router.put("/qc-parties/{id}", dependencies=[Depends(require_permissions("EXPORTLOADINGQCS_EDIT", "ROLES_EDIT"))])
+@router.patch("/qc-parties/{id}", dependencies=[Depends(require_permissions("EXPORTLOADINGQCS_EDIT", "ROLES_EDIT"))])
+def update_admin_qc_party(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    updated = qc_repo.update(id, data)
+    return ApiResponse(message="QC Party updated successfully", data=updated)
+
+@router.delete("/qc-parties/{id}", dependencies=[Depends(require_permissions("EXPORTLOADINGQCS_DELETE", "ROLES_EDIT"))])
 def delete_admin_qc_party(id: str):
     qc_repo.delete(id)
     return ApiResponse(message="QC Party deleted", data={"id": id})
@@ -727,14 +748,21 @@ def get_admin_notify_parties():
     notify_parties = np_repo.get_all(limit=100)
     return ApiResponse(data=notify_parties)
 
-@router.post("/notify-parties", status_code=201, dependencies=[Depends(require_permissions("COMMON_MASTERS_ACCESS"))])
+@router.post("/notify-parties", status_code=201, dependencies=[Depends(require_permissions("ROLES_EDIT", "EXPORTERS_CREATE"))])
 def create_admin_notify_party(data: Dict[str, Any]):
     new_id = f"NP-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = np_repo.create(data)
     return ApiResponse(message="Notify Party created successfully", data=created)
 
-@router.delete("/notify-parties/{id}", dependencies=[Depends(require_permissions("COMMON_MASTERS_ACCESS"))])
+@router.put("/notify-parties/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT", "EXPORTERS_EDIT"))])
+@router.patch("/notify-parties/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT", "EXPORTERS_EDIT"))])
+def update_admin_notify_party(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    updated = np_repo.update(id, data)
+    return ApiResponse(message="Notify Party updated successfully", data=updated)
+
+@router.delete("/notify-parties/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT", "EXPORTERS_DELETE"))])
 def delete_admin_notify_party(id: str):
     np_repo.delete(id)
     return ApiResponse(message="Notify Party deleted", data={"id": id})
@@ -744,14 +772,21 @@ def get_admin_payees():
     payees = payee_repo.get_all(limit=100)
     return ApiResponse(data=payees)
 
-@router.post("/payees", status_code=201, dependencies=[Depends(require_permissions("PAYMENTPAYEES_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/payees", status_code=201, dependencies=[Depends(require_permissions("PAYMENTPAYEES_CREATE", "ROLES_EDIT"))])
 def create_admin_payee(data: Dict[str, Any]):
     new_id = f"PY-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = payee_repo.create(data)
     return ApiResponse(message="Payee created successfully", data=created)
 
-@router.delete("/payees/{id}", dependencies=[Depends(require_permissions("PAYMENTPAYEES_DELETE", "COMMON_MASTERS_ACCESS"))])
+@router.put("/payees/{id}", dependencies=[Depends(require_permissions("PAYMENTPAYEES_EDIT", "ROLES_EDIT"))])
+@router.patch("/payees/{id}", dependencies=[Depends(require_permissions("PAYMENTPAYEES_EDIT", "ROLES_EDIT"))])
+def update_admin_payee(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    updated = payee_repo.update(id, data)
+    return ApiResponse(message="Payee updated successfully", data=updated)
+
+@router.delete("/payees/{id}", dependencies=[Depends(require_permissions("PAYMENTPAYEES_DELETE", "ROLES_EDIT"))])
 def delete_admin_payee(id: str):
     payee_repo.delete(id)
     return ApiResponse(message="Payee deleted", data={"id": id})
@@ -776,89 +811,177 @@ log_repo = get_repository("admin_access_logs")
 def get_admin_company_profiles():
     return ApiResponse(data=comp_repo.get_all(limit=50))
 
-@router.post("/company-profiles", status_code=201, dependencies=[Depends(require_permissions("EXPORTERS_CREATE", "EXPORTERS_EDIT", "COMMON_MASTERS_ACCESS"))])
+@router.post("/company-profiles", status_code=201, dependencies=[Depends(require_permissions("EXPORTERS_CREATE", "EXPORTERS_EDIT", "ROLES_EDIT"))])
 def create_admin_company_profile(data: Dict[str, Any]):
     new_id = f"COMP-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = comp_repo.create(data)
     return ApiResponse(message="Company Profile saved", data=created)
 
+@router.put("/company-profiles/{id}", dependencies=[Depends(require_permissions("EXPORTERS_EDIT", "ROLES_EDIT"))])
+@router.patch("/company-profiles/{id}", dependencies=[Depends(require_permissions("EXPORTERS_EDIT", "ROLES_EDIT"))])
+def update_admin_company_profile(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Company Profile updated", data=comp_repo.update(id, data))
+
+@router.delete("/company-profiles/{id}", dependencies=[Depends(require_permissions("EXPORTERS_DELETE", "ROLES_EDIT"))])
+def delete_admin_company_profile(id: str):
+    comp_repo.delete(id)
+    return ApiResponse(message="Company Profile deleted", data={"id": id})
+
 @router.get("/branches")
 def get_admin_branches():
     return ApiResponse(data=branch_repo.get_all(limit=100))
 
-@router.post("/branches", status_code=201, dependencies=[Depends(require_permissions("BRANCHS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/branches", status_code=201, dependencies=[Depends(require_permissions("BRANCHS_CREATE", "ROLES_EDIT"))])
 def create_admin_branch(data: Dict[str, Any]):
     new_id = f"BR-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = branch_repo.create(data)
     return ApiResponse(message="Branch saved", data=created)
 
+@router.put("/branches/{id}", dependencies=[Depends(require_permissions("BRANCHS_EDIT", "ROLES_EDIT"))])
+@router.patch("/branches/{id}", dependencies=[Depends(require_permissions("BRANCHS_EDIT", "ROLES_EDIT"))])
+def update_admin_branch(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Branch updated", data=branch_repo.update(id, data))
+
+@router.delete("/branches/{id}", dependencies=[Depends(require_permissions("BRANCHS_DELETE", "ROLES_EDIT"))])
+def delete_admin_branch(id: str):
+    branch_repo.delete(id)
+    return ApiResponse(message="Branch deleted", data={"id": id})
+
 @router.get("/master-warehouses")
 def get_admin_master_warehouses():
     return ApiResponse(data=wh_master_repo.get_all(limit=100))
 
-@router.post("/master-warehouses", status_code=201, dependencies=[Depends(require_permissions("WAREHOUSES_ACCESS", "COMMON_MASTERS_ACCESS"))])
+@router.post("/master-warehouses", status_code=201, dependencies=[Depends(require_permissions("BRANCHS_CREATE", "ROLES_EDIT"))])
 def create_admin_master_warehouse(data: Dict[str, Any]):
     new_id = f"WH-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = wh_master_repo.create(data)
     return ApiResponse(message="Warehouse Hub saved", data=created)
 
+@router.put("/master-warehouses/{id}", dependencies=[Depends(require_permissions("BRANCHS_EDIT", "ROLES_EDIT"))])
+@router.patch("/master-warehouses/{id}", dependencies=[Depends(require_permissions("BRANCHS_EDIT", "ROLES_EDIT"))])
+def update_admin_master_warehouse(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Warehouse Hub updated", data=wh_master_repo.update(id, data))
+
+@router.delete("/master-warehouses/{id}", dependencies=[Depends(require_permissions("BRANCHS_DELETE", "ROLES_EDIT"))])
+def delete_admin_master_warehouse(id: str):
+    wh_master_repo.delete(id)
+    return ApiResponse(message="Warehouse Hub deleted", data={"id": id})
+
 @router.get("/master-locations")
 def get_admin_master_locations():
     return ApiResponse(data=loc_master_repo.get_all(limit=200))
 
-@router.post("/master-locations", status_code=201, dependencies=[Depends(require_permissions("BRANCHS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/master-locations", status_code=201, dependencies=[Depends(require_permissions("BRANCHS_CREATE", "ROLES_EDIT"))])
 def create_admin_master_location(data: Dict[str, Any]):
     new_id = f"LOC-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = loc_master_repo.create(data)
     return ApiResponse(message="Storage location saved", data=created)
 
+@router.put("/master-locations/{id}", dependencies=[Depends(require_permissions("BRANCHS_EDIT", "ROLES_EDIT"))])
+@router.patch("/master-locations/{id}", dependencies=[Depends(require_permissions("BRANCHS_EDIT", "ROLES_EDIT"))])
+def update_admin_master_location(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Storage location updated", data=loc_master_repo.update(id, data))
+
+@router.delete("/master-locations/{id}", dependencies=[Depends(require_permissions("BRANCHS_DELETE", "ROLES_EDIT"))])
+def delete_admin_master_location(id: str):
+    loc_master_repo.delete(id)
+    return ApiResponse(message="Storage location deleted", data={"id": id})
+
 @router.get("/expense-categories")
 def get_admin_expense_categories():
     return ApiResponse(data=exp_cat_repo.get_all(limit=100))
 
-@router.post("/expense-categories", status_code=201, dependencies=[Depends(require_permissions("EXPENSECATEGORYS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/expense-categories", status_code=201, dependencies=[Depends(require_permissions("EXPENSECATEGORYS_CREATE", "ROLES_EDIT"))])
 def create_admin_expense_category(data: Dict[str, Any]):
     new_id = f"EXP-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = exp_cat_repo.create(data)
     return ApiResponse(message="Expense category saved", data=created)
 
+@router.put("/expense-categories/{id}", dependencies=[Depends(require_permissions("EXPENSECATEGORYS_EDIT", "ROLES_EDIT"))])
+@router.patch("/expense-categories/{id}", dependencies=[Depends(require_permissions("EXPENSECATEGORYS_EDIT", "ROLES_EDIT"))])
+def update_admin_expense_category(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Expense category updated", data=exp_cat_repo.update(id, data))
+
+@router.delete("/expense-categories/{id}", dependencies=[Depends(require_permissions("EXPENSECATEGORYS_DELETE", "ROLES_EDIT"))])
+def delete_admin_expense_category(id: str):
+    exp_cat_repo.delete(id)
+    return ApiResponse(message="Expense category deleted", data={"id": id})
+
 @router.get("/vendors")
 def get_admin_vendors():
     return ApiResponse(data=vendor_repo.get_all(limit=200))
 
-@router.post("/vendors", status_code=201, dependencies=[Depends(require_permissions("VENDORS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/vendors", status_code=201, dependencies=[Depends(require_permissions("VENDORS_CREATE", "ROLES_EDIT"))])
 def create_admin_vendor(data: Dict[str, Any]):
     new_id = f"VND-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = vendor_repo.create(data)
     return ApiResponse(message="Service vendor saved", data=created)
 
+@router.put("/vendors/{id}", dependencies=[Depends(require_permissions("VENDORS_EDIT", "ROLES_EDIT"))])
+@router.patch("/vendors/{id}", dependencies=[Depends(require_permissions("VENDORS_EDIT", "ROLES_EDIT"))])
+def update_admin_vendor(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Service vendor updated", data=vendor_repo.update(id, data))
+
+@router.delete("/vendors/{id}", dependencies=[Depends(require_permissions("VENDORS_EDIT", "ROLES_EDIT"))])
+def delete_admin_vendor(id: str):
+    vendor_repo.delete(id)
+    return ApiResponse(message="Service vendor deleted", data={"id": id})
+
 @router.get("/settings")
 def get_admin_settings():
     return ApiResponse(data=setting_repo.get_all(limit=200))
 
-@router.post("/settings", status_code=201, dependencies=[Depends(require_permissions("ROLES_EDIT", "COMMON_MASTERS_ACCESS"))])
+@router.post("/settings", status_code=201, dependencies=[Depends(require_permissions("ROLES_EDIT"))])
 def create_admin_setting(data: Dict[str, Any]):
     new_id = f"SET-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = setting_repo.create(data)
     return ApiResponse(message="Global setting saved", data=created)
 
+@router.put("/settings/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+@router.patch("/settings/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+def update_admin_setting(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Global setting updated", data=setting_repo.update(id, data))
+
+@router.delete("/settings/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+def delete_admin_setting(id: str):
+    setting_repo.delete(id)
+    return ApiResponse(message="Global setting deleted", data={"id": id})
+
 @router.get("/common-pages")
 def get_admin_common_pages():
     return ApiResponse(data=common_page_repo.get_all(limit=100))
 
-@router.post("/common-pages", status_code=201, dependencies=[Depends(require_permissions("COMMON_MASTERS_ACCESS"))])
+@router.post("/common-pages", status_code=201, dependencies=[Depends(require_permissions("ROLES_EDIT"))])
 def create_admin_common_page(data: Dict[str, Any]):
     new_id = f"CP-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = common_page_repo.create(data)
     return ApiResponse(message="Contract boilerplate saved", data=created)
+
+@router.put("/common-pages/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+@router.patch("/common-pages/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+def update_admin_common_page(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Contract boilerplate updated", data=common_page_repo.update(id, data))
+
+@router.delete("/common-pages/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+def delete_admin_common_page(id: str):
+    common_page_repo.delete(id)
+    return ApiResponse(message="Contract boilerplate deleted", data={"id": id})
 
 @router.get("/access-logs", dependencies=[Depends(require_permissions("SYSTEM_AUDIT_LOGS_ACCESS", "ROLES_ACCESS"))])
 def get_admin_access_logs():
@@ -871,14 +994,20 @@ country_repo = get_repository("admin_countries")
 def get_admin_transporters():
     return ApiResponse(data=transporter_repo.get_all(limit=100))
 
-@router.post("/transporters", status_code=201, dependencies=[Depends(require_permissions("TRANSPORTERS_CREATE", "COMMON_MASTERS_ACCESS"))])
+@router.post("/transporters", status_code=201, dependencies=[Depends(require_permissions("TRANSPORTERS_CREATE", "ROLES_EDIT"))])
 def create_admin_transporter(data: Dict[str, Any]):
     new_id = f"TRP-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = transporter_repo.create(data)
     return ApiResponse(message="Transporter created successfully", data=created)
 
-@router.delete("/transporters/{id}", dependencies=[Depends(require_permissions("TRANSPORTERS_EDIT", "COMMON_MASTERS_ACCESS"))])
+@router.put("/transporters/{id}", dependencies=[Depends(require_permissions("TRANSPORTERS_EDIT", "ROLES_EDIT"))])
+@router.patch("/transporters/{id}", dependencies=[Depends(require_permissions("TRANSPORTERS_EDIT", "ROLES_EDIT"))])
+def update_admin_transporter(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Transporter updated successfully", data=transporter_repo.update(id, data))
+
+@router.delete("/transporters/{id}", dependencies=[Depends(require_permissions("TRANSPORTERS_EDIT", "ROLES_EDIT"))])
 def delete_admin_transporter(id: str):
     transporter_repo.delete(id)
     return ApiResponse(message="Transporter deleted", data={"id": id})
@@ -887,14 +1016,20 @@ def delete_admin_transporter(id: str):
 def get_admin_countries():
     return ApiResponse(data=country_repo.get_all(limit=250))
 
-@router.post("/countries", status_code=201, dependencies=[Depends(require_permissions("COMMON_MASTERS_ACCESS"))])
+@router.post("/countries", status_code=201, dependencies=[Depends(require_permissions("ROLES_EDIT"))])
 def create_admin_country(data: Dict[str, Any]):
     new_id = f"CTY-{int(time.time() * 1000) % 100000:05d}"
     data["id"] = new_id
     created = country_repo.create(data)
     return ApiResponse(message="Country created successfully", data=created)
 
-@router.delete("/countries/{id}", dependencies=[Depends(require_permissions("COMMON_MASTERS_ACCESS"))])
+@router.put("/countries/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+@router.patch("/countries/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
+def update_admin_country(id: str, data: Dict[str, Any]):
+    data.pop("id", None)
+    return ApiResponse(message="Country updated successfully", data=country_repo.update(id, data))
+
+@router.delete("/countries/{id}", dependencies=[Depends(require_permissions("ROLES_EDIT"))])
 def delete_admin_country(id: str):
     country_repo.delete(id)
     return ApiResponse(message="Country deleted", data={"id": id})

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import api from '../../services/api';
 import DataTable from '../common/DataTable';
+import { PageHeader, Badge } from '../ui';
 
 // ─── Fallback Data ────────────────────────────────────────────────────────────
 const FALLBACK_CONTRACTS = [
@@ -337,50 +338,55 @@ export default function TradeView({ type = 'export', initialTab = 'CONTRACTS' })
       )}
 
       {/* ── Header ─────────────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-5 rounded-lg border border-[#E2E8F0] shadow-card">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight uppercase flex items-center gap-2">
-            <span>{pageTitle}</span>
-            <span className="text-xs px-2 py-0.5 rounded-full font-bold bg-blue-100 text-[#1E40AF]">Live</span>
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">{pageSubtitle}</p>
-        </div>
-        <div className="flex items-center space-x-2">
-          <button
-            onClick={handleExportManifest}
-            className="flex items-center space-x-1.5 px-3.5 py-2 bg-white border border-[#E2E8F0] hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-md shadow-sm transition-colors"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>EXPORT MANIFEST</span>
-          </button>
-          {activeTab === 'CONTRACTS' && (
-            <button
-              onClick={() => setShowContractModal(true)}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-semibold rounded-md shadow-sm transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>NEW CONTRACT</span>
-            </button>
-          )}
-          {activeTab === 'SHIPMENTS' && (
-            <button
-              onClick={() => setShowShipmentModal(true)}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-semibold rounded-md shadow-sm transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>NEW SHIPMENT</span>
-            </button>
-          )}
-          {activeTab === 'CONTAINERS' && (
-            <button
-              onClick={loadContainers}
-              className="flex items-center space-x-1.5 px-3.5 py-2 bg-[#1E40AF] hover:bg-blue-800 text-white text-xs font-semibold rounded-md shadow-sm transition-colors"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>REFRESH</span>
-            </button>
-          )}
-        </div>
+      <div className="erp-card p-4 sm:p-5">
+        <PageHeader
+          breadcrumbs={['Trade', pageTitle]}
+          title={pageTitle}
+          subtitle={pageSubtitle}
+          badge={<Badge tone="success" dot>Live</Badge>}
+          actions={
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                onClick={handleExportManifest}
+                style={{ backgroundColor: 'var(--erp-surface)', borderColor: 'var(--erp-border)', color: 'var(--erp-text)' }}
+                className="flex items-center gap-1.5 px-3 py-1.5 border hover:opacity-90 text-xs font-semibold rounded-[6px] transition-colors"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Export Manifest</span>
+              </button>
+              {activeTab === 'CONTRACTS' && (
+                <button
+                  onClick={() => setShowContractModal(true)}
+                  style={{ backgroundColor: 'var(--erp-primary)' }}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 hover:opacity-90 text-white text-xs font-semibold rounded-[6px] shadow-xs transition-opacity"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Contract</span>
+                </button>
+              )}
+              {activeTab === 'SHIPMENTS' && (
+                <button
+                  onClick={() => setShowShipmentModal(true)}
+                  style={{ backgroundColor: 'var(--erp-primary)' }}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 hover:opacity-90 text-white text-xs font-semibold rounded-[6px] shadow-xs transition-opacity"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Shipment</span>
+                </button>
+              )}
+              {activeTab === 'CONTAINERS' && (
+                <button
+                  onClick={loadContainers}
+                  style={{ backgroundColor: 'var(--erp-primary)' }}
+                  className="flex items-center gap-1.5 px-3.5 py-1.5 hover:opacity-90 text-white text-xs font-semibold rounded-[6px] shadow-xs transition-opacity"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Refresh</span>
+                </button>
+              )}
+            </div>
+          }
+        />
       </div>
 
       {/* ── KPI Cards ──────────────────────────────────────────────────────── */}
